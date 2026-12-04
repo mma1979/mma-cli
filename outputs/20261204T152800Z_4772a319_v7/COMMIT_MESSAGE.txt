@@ -1,0 +1,16 @@
+release(cli): prepare official 10.0.0 GA release for mma-cli
+
+- Aligned Directory.Build.props, Mma.Cli.AppV4.csproj (LangVersion=latest),
+  Mma.Cli.Web/package.json, and SolutionTemplateCatalog.DefaultTemplateVersion
+  to 10.0.0
+- Updated README.md and Mma.Cli.AppV4/docs/README.md for GA 10.0.0
+  (removed --prerelease)
+- Added global.json (Microsoft.Testing.Platform) and updated
+  scripts/pack-tool.ps1 for reliable xUnit v3 test execution
+
+Verified: Web UI lint/build, Mma.Cli.Shared.Tests, Mma.Cli.Bff.Tests
+(98/98 passed), packed mma-cli.10.0.0.nupkg, and passed live NuGet.org
+GA smoke test (mma n Demo.GaCheck -> dotnet build 0 warnings, 0 errors).
+
+Conversation-Id: 4772a319-6da4-408d-b886-c12dc0395362
+Output-Version: v7

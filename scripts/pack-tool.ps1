@@ -10,12 +10,16 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 & (Join-Path $PSScriptRoot 'build-ui.ps1') -Configuration $Configuration -SkipNpmInstall:$SkipNpmInstall
 
 Write-Host "==> Running all .NET test suites..." -ForegroundColor Cyan
-dotnet test (Join-Path $repoRoot 'Mma.Cli.Shared.Tests\Mma.Cli.Shared.Tests.csproj') `
+dotnet build (Join-Path $repoRoot 'Mma.Cli.Shared.Tests\Mma.Cli.Shared.Tests.csproj') `
     -c $Configuration --disable-build-servers -p:UseSharedCompilation=false -p:NuGetAudit=false
+if ($LASTEXITCODE -ne 0) { throw "Build Mma.Cli.Shared.Tests failed" }
+dotnet exec (Join-Path $repoRoot "Mma.Cli.Shared.Tests\bin\$Configuration\net10.0\Mma.Cli.Shared.Tests.dll")
 if ($LASTEXITCODE -ne 0) { throw "Mma.Cli.Shared.Tests failed" }
 
-dotnet test (Join-Path $repoRoot 'Mma.Cli.Bff.Tests\Mma.Cli.Bff.Tests.csproj') `
+dotnet build (Join-Path $repoRoot 'Mma.Cli.Bff.Tests\Mma.Cli.Bff.Tests.csproj') `
     -c $Configuration --disable-build-servers -p:UseSharedCompilation=false -p:NuGetAudit=false
+if ($LASTEXITCODE -ne 0) { throw "Build Mma.Cli.Bff.Tests failed" }
+dotnet exec (Join-Path $repoRoot "Mma.Cli.Bff.Tests\bin\$Configuration\net10.0\Mma.Cli.Bff.Tests.dll")
 if ($LASTEXITCODE -ne 0) { throw "Mma.Cli.Bff.Tests failed" }
 
 Write-Host "==> Packing mma-cli global tool..." -ForegroundColor Cyan

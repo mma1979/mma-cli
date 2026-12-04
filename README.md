@@ -21,7 +21,7 @@
 
 ## Table of Contents
 
-- [What's New in v10.0.0-preview.1](#whats-new-in-v1000-preview1)
+- [What's New in v10.0.0](#whats-new-in-v1000)
 - [Prerequisites](#prerequisites)
 - [Quick Start](#quick-start)
 - [MMA CLI Studio (Visual UI)](#mma-cli-studio-visual-ui)
@@ -32,7 +32,7 @@
 
 ---
 
-## What's New in v10.0.0-preview.1
+## What's New in v10.0.0
 
 - **.NET 10 Upgrade:** All CLI, shared, BFF, and test projects target `net10.0`.
 - **New MMA CLI Studio (React 19 + ASP.NET Core BFF):** Replaced the legacy Blazor UI (`Mma.Cli.UI`) with a fast, local-first React + TypeScript + Vite web studio (`Mma.Cli.Web`) served by an embedded ASP.NET Core BFF (`Mma.Cli.Bff`) with per-session token authentication and SQLite persistence.
@@ -56,11 +56,11 @@
 Install `mma-cli` as a global .NET tool:
 
 ```bash
-# Install the .NET 10 preview release
-dotnet tool install --global mma-cli --prerelease
+# Install the .NET 10 release
+dotnet tool install --global mma-cli
 
 # Or update an existing installation
-dotnet tool update --global mma-cli --prerelease
+dotnet tool update --global mma-cli
 ```
 
 Create a new ASP.NET Core solution:
