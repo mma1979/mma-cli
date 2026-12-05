@@ -80,7 +80,8 @@ public sealed record EntitySyncStatusDto(
     string EntityName,
     bool Applied,
     int PendingPropertyCount,
-    int AppliedPropertyCount);
+    int AppliedPropertyCount,
+    bool PendingCodeGenUpdate = false);
 
 public sealed record SchemaSyncStateDto(
     int TotalEntities,
@@ -88,7 +89,8 @@ public sealed record SchemaSyncStateDto(
     int PendingEntities,
     int PendingProperties,
     int PendingRelations,
-    IReadOnlyList<EntitySyncStatusDto> Entities);
+    IReadOnlyList<EntitySyncStatusDto> Entities,
+    int PendingCodeGenUpdates = 0);
 
 public sealed record ProjectSchemaResponseDto(
     ProjectSummaryDto Project,

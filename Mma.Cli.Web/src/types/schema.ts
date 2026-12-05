@@ -47,7 +47,7 @@ export function normalizeTableCodeGen(
   config?: Partial<TableCodeGenConfig>
 ): TableCodeGenConfig {
   const m = config?.serviceMethods;
-  const addService = Boolean(config?.addService);
+  const addService = config?.addService ?? true;
   return {
     addService,
     serviceMethods: {
@@ -58,7 +58,7 @@ export function normalizeTableCodeGen(
       update: m?.update ?? true,
       delete: m?.delete ?? true,
     },
-    addApiController: addService && Boolean(config?.addApiController),
+    addApiController: addService && (config?.addApiController ?? true),
   };
 }
 

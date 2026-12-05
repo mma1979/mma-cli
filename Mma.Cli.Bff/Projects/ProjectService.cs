@@ -154,6 +154,11 @@ public sealed partial class ProjectService(
                         HasService = legacyEntity.HasService,
                         HasApi = legacyEntity.HasApi,
                         ServiceMethods = legacyEntity.ServiceMethods,
+                        AppliedCodeGenState = legacyEntity.Applied
+                            ? (string.IsNullOrWhiteSpace(legacyEntity.AppliedCodeGenState)
+                                ? EntityCodeGenOptions.ComputeStateKey(legacyEntity.HasService, legacyEntity.HasApi, legacyEntity.ServiceMethods)
+                                : legacyEntity.AppliedCodeGenState)
+                            : null,
                         Applied = legacyEntity.Applied,
                     };
 
@@ -234,6 +239,7 @@ public sealed partial class ProjectService(
         var mapper = exists ? BuildHelper.DetectMapper(project.Path) : Mappers.AutoMapper;
         var entityCount = project.Entities?.Count ?? 0;
         var pendingEntities = project.Entities?.Count(e => !e.Applied) ?? 0;
+        var pendingCodeGenUpdates = project.Entities?.Count(MmaSchemaMapper.HasPendingCodeGenUpdate) ?? 0;
         var pendingRows = project.Entities?.Sum(e => e.Rows?.Count(r => !r.Applied && !r.IsForeignKey) ?? 0) ?? 0;
 
         return new ProjectSummaryDto(
@@ -243,7 +249,7 @@ public sealed partial class ProjectService(
             mapper,
             exists,
             entityCount,
-            pendingEntities + pendingRows,
+            pendingEntities + pendingCodeGenUpdates + pendingRows,
             project.UpdatedAtUtc);
     }
 }

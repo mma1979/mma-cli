@@ -69,8 +69,10 @@ export const GenerateModal: React.FC<GenerateModalProps> = ({
 
   if (!open) return null;
 
+  const pendingCodeGenUpdates = preview?.pendingCodeGenUpdates ?? [];
   const totalPending = preview
     ? preview.pendingEntities.length +
+      pendingCodeGenUpdates.length +
       preview.pendingProperties.length +
       preview.pendingRelations.length
     : 0;
@@ -184,13 +186,21 @@ export const GenerateModal: React.FC<GenerateModalProps> = ({
           ) : (
             preview && (
               <>
-                <div className="grid grid-cols-3 gap-2.5 text-center">
+                <div className={`grid gap-2.5 text-center ${pendingCodeGenUpdates.length > 0 ? 'grid-cols-4' : 'grid-cols-3'}`}>
                   <div className="rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-3">
                     <div className="text-lg font-bold text-blue-600 dark:text-blue-400">
                       {preview.pendingEntities.length}
                     </div>
                     <div className="text-[11px] text-slate-500">New Entities</div>
                   </div>
+                  {pendingCodeGenUpdates.length > 0 && (
+                    <div className="rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-3">
+                      <div className="text-lg font-bold text-amber-600 dark:text-amber-400">
+                        {pendingCodeGenUpdates.length}
+                      </div>
+                      <div className="text-[11px] text-slate-500">CodeGen Updates</div>
+                    </div>
+                  )}
                   <div className="rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-3">
                     <div className="text-lg font-bold text-indigo-600 dark:text-indigo-400">
                       {preview.pendingProperties.length}
@@ -238,6 +248,47 @@ export const GenerateModal: React.FC<GenerateModalProps> = ({
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {pendingCodeGenUpdates.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                      Service / API Controller Updates (Existing Entities)
+                    </div>
+                    <div className="rounded-xl border border-amber-200/80 dark:border-amber-800/60 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
+                      {pendingCodeGenUpdates.map((ent) => (
+                        <div
+                          key={`codegen-${ent.entityName}`}
+                          className="px-3 py-2 flex items-center justify-between gap-2 text-xs bg-white dark:bg-slate-900/40"
+                        >
+                          <div className="font-mono font-medium text-slate-800 dark:text-slate-200 truncate">
+                            {ent.entityName}{' '}
+                            <span className="text-slate-400 dark:text-slate-500">({ent.pkType})</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0 text-[11px]">
+                            {ent.hasService ? (
+                              <span className="px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/60">
+                                Service ({ent.serviceMethods.length}/6)
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                                No Service
+                              </span>
+                            )}
+                            {ent.hasService && ent.hasApi ? (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60">
+                                API
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                                No API
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 

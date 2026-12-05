@@ -45,6 +45,7 @@ export interface EntitySyncStatus {
   applied: boolean;
   pendingPropertyCount: number;
   appliedPropertyCount: number;
+  pendingCodeGenUpdate?: boolean;
 }
 
 export interface SchemaSyncState {
@@ -53,6 +54,7 @@ export interface SchemaSyncState {
   pendingEntities: number;
   pendingProperties: number;
   pendingRelations: number;
+  pendingCodeGenUpdates?: number;
   entities: EntitySyncStatus[];
 }
 
@@ -91,13 +93,14 @@ export interface PendingRelation {
 
 export interface CodeGenPreview {
   pendingEntities: PendingEntity[];
+  pendingCodeGenUpdates?: PendingEntity[];
   pendingProperties: PendingProperty[];
   pendingRelations: PendingRelation[];
   equivalentCommands: string[];
 }
 
 export interface CodeGenStepLog {
-  kind: 'entity' | 'property' | 'relation' | 'ef-migration' | string;
+  kind: 'entity' | 'codegen' | 'property' | 'relation' | 'ef-migration' | string;
   target: string;
   succeeded: boolean;
   message: string;

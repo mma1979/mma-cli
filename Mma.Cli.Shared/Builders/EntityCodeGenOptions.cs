@@ -58,6 +58,15 @@ public sealed record EntityCodeGenOptions(
         return enabled.Count == 0 ? "none" : string.Join(",", enabled);
     }
 
+    public string ToStateKey()
+    {
+        var methods = GenerateService ? (ToServiceMethodsCsv() ?? "all") : "none";
+        return $"svc={(GenerateService ? 1 : 0)};api={(EffectiveGenerateApiController ? 1 : 0)};methods={methods}";
+    }
+
+    public static string ComputeStateKey(bool generateService, bool generateApiController, string? csv) =>
+        FromServiceMethodsCsv(generateService, generateApiController, csv).ToStateKey();
+
     public Dictionary<string, bool> ToServiceMethodsDictionary() => new(StringComparer.OrdinalIgnoreCase)
     {
         [MethodGetAll] = GetAll,

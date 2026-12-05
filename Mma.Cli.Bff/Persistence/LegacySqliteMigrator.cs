@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
+using Mma.Cli.Shared.Builders;
 using Mma.Cli.Shared.Data;
 using Mma.Cli.Shared.Models;
 
@@ -94,6 +95,13 @@ public static class LegacySqliteMigrator
                 alter.CommandText = "ALTER TABLE Entities ADD COLUMN ServiceMethods TEXT NULL;";
                 await alter.ExecuteNonQueryAsync(cancellationToken);
             }
+
+            if (entityColumns.Count > 0 && !entityColumns.Contains("AppliedCodeGenState"))
+            {
+                await using var alter = connection.CreateCommand();
+                alter.CommandText = "ALTER TABLE Entities ADD COLUMN AppliedCodeGenState TEXT NULL;";
+                await alter.ExecuteNonQueryAsync(cancellationToken);
+            }
         }
         finally
         {
@@ -170,14 +178,20 @@ public static class LegacySqliteMigrator
                 while (await reader.ReadAsync(cancellationToken))
                 {
                     var oldEntityId = reader.GetInt32(0);
+                    var hasService = !reader.IsDBNull(3) && reader.GetBoolean(3);
+                    var hasApi = !reader.IsDBNull(4) && reader.GetBoolean(4);
+                    var applied = !reader.IsDBNull(5) && reader.GetBoolean(5);
                     var newEntity = new EntityModel
                     {
                         ProjectId = newProject.Id,
                         EntityName = reader.IsDBNull(1) ? "Entity" : reader.GetString(1),
                         PkType = reader.IsDBNull(2) ? "Guid" : reader.GetString(2),
-                        HasService = !reader.IsDBNull(3) && reader.GetBoolean(3),
-                        HasApi = !reader.IsDBNull(4) && reader.GetBoolean(4),
-                        Applied = !reader.IsDBNull(5) && reader.GetBoolean(5),
+                        HasService = hasService,
+                        HasApi = hasApi,
+                        Applied = applied,
+                        AppliedCodeGenState = applied
+                            ? EntityCodeGenOptions.ComputeStateKey(hasService, hasApi, null)
+                            : null,
                     };
 
                     targetContext.Entities.Add(newEntity);

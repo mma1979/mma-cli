@@ -90,6 +90,7 @@ export default function App() {
   const [activeProject, setActiveProject] = useState<ProjectSummary | null>(null);
   const [syncState, setSyncState] = useState<SchemaSyncState | null>(null);
   const [savingSchema, setSavingSchema] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const hydratedSchemaRef = useRef(false);
   const schemaRef = useRef(schema);
   schemaRef.current = schema;
@@ -134,9 +135,14 @@ export default function App() {
   const persistActiveSchema = useCallback(async () => {
     if (!activeProject) return;
     setSavingSchema(true);
+    setSaveError(null);
     try {
       const saved = await mmaClient.saveProjectSchema(activeProject.id, schemaRef.current);
       setSyncState(saved.syncState);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to save schema changes.';
+      setSaveError(message);
+      throw err;
     } finally {
       setSavingSchema(false);
     }
@@ -178,7 +184,9 @@ export default function App() {
   useEffect(() => {
     if (viewMode !== 'workspace' || !activeProject || !hydratedSchemaRef.current) return;
     const handle = window.setTimeout(() => {
-      void persistActiveSchema();
+      persistActiveSchema().catch(() => {
+        // Error captured in saveError state
+      });
     }, 800);
     return () => window.clearTimeout(handle);
   }, [schema, viewMode, activeProject, persistActiveSchema]);
@@ -1119,9 +1127,26 @@ export default function App() {
               setSyncState(null);
               setViewMode('hub');
             }}
-            onSaveSchema={() => void persistActiveSchema()}
+            onSaveSchema={() => {
+              persistActiveSchema().catch(() => {
+                // Error captured in saveError state
+              });
+            }}
             onOpenGenerate={() => setGenerateModalOpen(true)}
           />
+
+          {saveError && (
+            <div className="absolute top-16 left-1/2 -translate-x-1/2 z-40 max-w-lg px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/90 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200 shadow-lg flex items-center gap-3">
+              <span className="truncate">Auto-save failed: {saveError}</span>
+              <button
+                type="button"
+                onClick={() => setSaveError(null)}
+                className="text-rose-500 hover:text-rose-700 dark:hover:text-rose-100 font-semibold shrink-0 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
           <Canvas
             tables={schema.tables}

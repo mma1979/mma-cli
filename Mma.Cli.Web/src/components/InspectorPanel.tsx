@@ -73,11 +73,11 @@ const CRUD_METHOD_OPTIONS: {
   routeSuffix: string;
 }[] = [
   { key: 'getAll', label: 'getAll', hint: 'Fetch all records', httpMethod: 'GET', routeSuffix: '' },
-  { key: 'select', label: 'select', hint: 'Query with filters / projection', httpMethod: 'POST', routeSuffix: '/select' },
-  { key: 'find', label: 'find', hint: 'Find single record by ID', httpMethod: 'GET', routeSuffix: '/:id' },
+  { key: 'select', label: 'select', hint: 'Query with filters / projection', httpMethod: 'GET', routeSuffix: '?fields=...' },
+  { key: 'find', label: 'find', hint: 'Find single record by ID', httpMethod: 'GET', routeSuffix: '/{id}' },
   { key: 'add', label: 'add', hint: 'Insert new record', httpMethod: 'POST', routeSuffix: '' },
-  { key: 'update', label: 'update', hint: 'Update existing record', httpMethod: 'PUT', routeSuffix: '/:id' },
-  { key: 'delete', label: 'delete', hint: 'Delete record by ID', httpMethod: 'DELETE', routeSuffix: '/:id' },
+  { key: 'update', label: 'update', hint: 'Update existing record', httpMethod: 'PUT', routeSuffix: '/{id}' },
+  { key: 'delete', label: 'delete', hint: 'Delete record by ID', httpMethod: 'DELETE', routeSuffix: '/{id}' },
 ];
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
@@ -959,6 +959,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                               );
                             })}
                           </div>
+
+                          {enabledCount === 0 && (
+                            <p className="text-[11px] text-amber-600 dark:text-amber-400 leading-snug">
+                              No CRUD methods selected — generated service/controller will have no operations.
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1013,7 +1019,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             Controller Base Path
                           </div>
                           <div className="font-mono text-xs text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-md px-2.5 py-1.5 truncate">
-                            /api/{selectedTable.name}
+                            /api/v1/{selectedTable.name}
                           </div>
 
                           {codeGen.addService && enabledCount > 0 && (
@@ -1029,7 +1035,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                     <span className="font-semibold text-blue-600 dark:text-blue-400 inline-block w-13">
                                       {m.httpMethod}
                                     </span>
-                                    /api/{selectedTable.name}
+                                    /api/v1/{selectedTable.name}
                                     {m.routeSuffix}
                                   </span>
                                   <span className="text-slate-400 dark:text-slate-500 shrink-0">

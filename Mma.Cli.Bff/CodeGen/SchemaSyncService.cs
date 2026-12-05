@@ -3,8 +3,10 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 using Mma.Cli.Bff.Projects;
+using Mma.Cli.Shared.Builders;
 using Mma.Cli.Shared.Data;
 using Mma.Cli.Shared.Exceptions;
+using Mma.Cli.Shared.Models;
 
 namespace Mma.Cli.Bff.CodeGen;
 
@@ -51,9 +53,51 @@ public sealed class SchemaSyncService(CliDbContext dbContext)
 
             schema = MmaSchemaMapper.BuildSchemaModelFromLegacy(project, project.Entities, relations);
         }
+        else
+        {
+            schema = HydrateMissingCodeGen(schema, project.Entities);
+        }
 
         var syncState = await MmaSchemaMapper.ComputeSyncStateAsync(dbContext, projectId, cancellationToken);
         return new ProjectSchemaResponseDto(ProjectService.ToSummaryDto(project), schema, syncState);
+    }
+
+    private static SchemaModelDto HydrateMissingCodeGen(
+        SchemaModelDto schema,
+        IReadOnlyList<EntityModel>? entities)
+    {
+        if (schema.Tables.All(t => t.CodeGen is not null))
+        {
+            return schema;
+        }
+
+        var entitiesByName = (entities ?? [])
+            .Where(e => !string.IsNullOrWhiteSpace(e.EntityName))
+            .GroupBy(e => e.EntityName, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var hydratedTables = schema.Tables.Select(table =>
+        {
+            if (table.CodeGen is not null)
+            {
+                return table;
+            }
+
+            var options = !string.IsNullOrWhiteSpace(table.Name) &&
+                entitiesByName.TryGetValue(table.Name.Trim(), out var entity)
+                ? EntityCodeGenOptions.FromServiceMethodsCsv(entity.HasService, entity.HasApi, entity.ServiceMethods)
+                : EntityCodeGenOptions.Default;
+
+            return table with
+            {
+                CodeGen = new TableCodeGenConfigDto(
+                    AddService: options.GenerateService,
+                    ServiceMethods: options.ToServiceMethodsDictionary(),
+                    AddApiController: options.EffectiveGenerateApiController),
+            };
+        }).ToList();
+
+        return schema with { Tables = hydratedTables };
     }
 
     public async Task<SaveSchemaResponseDto> SaveProjectSchemaAsync(

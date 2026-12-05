@@ -262,6 +262,14 @@ public static class MmaSchemaMapper
             }
             else
             {
+                if (entity.Applied && string.IsNullOrWhiteSpace(entity.AppliedCodeGenState))
+                {
+                    entity.AppliedCodeGenState = EntityCodeGenOptions.ComputeStateKey(
+                        entity.HasService,
+                        entity.HasApi,
+                        entity.ServiceMethods);
+                }
+
                 entity.PkType = pkType;
                 entity.HasService = hasService;
                 entity.HasApi = hasApi;
@@ -385,6 +393,20 @@ public static class MmaSchemaMapper
         return await ComputeSyncStateAsync(dbContext, projectId, cancellationToken);
     }
 
+    public static bool HasPendingCodeGenUpdate(EntityModel entity)
+    {
+        if (!entity.Applied || string.IsNullOrWhiteSpace(entity.AppliedCodeGenState))
+        {
+            return false;
+        }
+
+        var currentState = EntityCodeGenOptions.ComputeStateKey(
+            entity.HasService,
+            entity.HasApi,
+            entity.ServiceMethods);
+        return !string.Equals(entity.AppliedCodeGenState, currentState, StringComparison.Ordinal);
+    }
+
     public static async Task<SchemaSyncStateDto> ComputeSyncStateAsync(
         CliDbContext dbContext,
         int projectId,
@@ -409,7 +431,8 @@ public static class MmaSchemaMapper
                 e.EntityName,
                 e.Applied,
                 PendingPropertyCount: nonFkRows.Count(r => !r.Applied),
-                AppliedPropertyCount: nonFkRows.Count(r => r.Applied));
+                AppliedPropertyCount: nonFkRows.Count(r => r.Applied),
+                PendingCodeGenUpdate: HasPendingCodeGenUpdate(e));
         }).ToList();
 
         return new SchemaSyncStateDto(
@@ -418,6 +441,7 @@ public static class MmaSchemaMapper
             PendingEntities: entities.Count(e => !e.Applied),
             PendingProperties: entityStatuses.Sum(s => s.PendingPropertyCount),
             PendingRelations: pendingRelations,
-            Entities: entityStatuses);
+            Entities: entityStatuses,
+            PendingCodeGenUpdates: entityStatuses.Count(s => s.PendingCodeGenUpdate));
     }
 }

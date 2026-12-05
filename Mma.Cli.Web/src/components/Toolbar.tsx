@@ -368,9 +368,16 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <Play className="w-3.5 h-3.5" />
             <span>Generate</span>
             {syncState &&
-              syncState.pendingEntities + syncState.pendingProperties + syncState.pendingRelations > 0 && (
+              syncState.pendingEntities +
+                (syncState.pendingCodeGenUpdates ?? 0) +
+                syncState.pendingProperties +
+                syncState.pendingRelations >
+                0 && (
                 <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px] font-bold">
-                  {syncState.pendingEntities + syncState.pendingProperties + syncState.pendingRelations}
+                  {syncState.pendingEntities +
+                    (syncState.pendingCodeGenUpdates ?? 0) +
+                    syncState.pendingProperties +
+                    syncState.pendingRelations}
                 </span>
               )}
           </button>

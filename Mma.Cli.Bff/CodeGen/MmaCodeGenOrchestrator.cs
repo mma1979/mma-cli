@@ -24,7 +24,8 @@ public sealed record CodeGenPreviewDto(
     IReadOnlyList<PendingEntityDto> PendingEntities,
     IReadOnlyList<PendingPropertyDto> PendingProperties,
     IReadOnlyList<PendingRelationDto> PendingRelations,
-    IReadOnlyList<string> EquivalentCommands);
+    IReadOnlyList<string> EquivalentCommands,
+    IReadOnlyList<PendingEntityDto>? PendingCodeGenUpdates = null);
 
 public sealed record CodeGenApplyRequest(
     bool RunEfMigration = false,
@@ -69,6 +70,7 @@ public sealed class MmaCodeGenOrchestrator(CliDbContext dbContext, IEfMigrationR
             .ToListAsync(cancellationToken);
 
         var pendingEntities = new List<PendingEntityDto>();
+        var pendingCodeGenUpdates = new List<PendingEntityDto>();
         var pendingProperties = new List<PendingPropertyDto>();
         var pendingRelations = new List<PendingRelationDto>();
         var commands = new List<string>();
@@ -90,6 +92,22 @@ public sealed class MmaCodeGenOrchestrator(CliDbContext dbContext, IEfMigrationR
                 var extraFlags = options.ToCliFlags();
                 var suffix = extraFlags.Count > 0 ? $" {string.Join(" ", extraFlags)}" : string.Empty;
                 commands.Add($"mma g e {entity.EntityName} {entity.PkType} --mapper {mapper}{suffix}");
+            }
+            else if (MmaSchemaMapper.HasPendingCodeGenUpdate(entity))
+            {
+                var options = EntityCodeGenOptions.FromServiceMethodsCsv(
+                    entity.HasService,
+                    entity.HasApi,
+                    entity.ServiceMethods);
+                pendingCodeGenUpdates.Add(new PendingEntityDto(
+                    entity.EntityName,
+                    entity.PkType,
+                    options.GenerateService,
+                    options.EffectiveGenerateApiController,
+                    options.GenerateService ? options.GetEnabledMethodNames() : []));
+                var extraFlags = options.ToCliFlags();
+                var suffix = extraFlags.Count > 0 ? $" {string.Join(" ", extraFlags)}" : string.Empty;
+                commands.Add($"# update service/controller: mma g e {entity.EntityName} {entity.PkType} --mapper {mapper}{suffix}");
             }
 
             foreach (var row in entity.Rows.Where(r => !r.Applied && !r.IsForeignKey && !string.IsNullOrWhiteSpace(r.ColumnName)))
@@ -116,7 +134,7 @@ public sealed class MmaCodeGenOrchestrator(CliDbContext dbContext, IEfMigrationR
             commands.Add($"mma g r {rel.ParentEntity.EntityName} {rel.ChiledEntity.EntityName} {fkName} {rel.ParentEntity.PkType}");
         }
 
-        return new CodeGenPreviewDto(pendingEntities, pendingProperties, pendingRelations, commands);
+        return new CodeGenPreviewDto(pendingEntities, pendingProperties, pendingRelations, commands, pendingCodeGenUpdates);
     }
 
     public async Task<CodeGenApplyResultDto> ApplyAsync(
@@ -172,6 +190,7 @@ public sealed class MmaCodeGenOrchestrator(CliDbContext dbContext, IEfMigrationR
                     .GenerateController();
 
                 entity.Applied = true;
+                entity.AppliedCodeGenState = options.ToStateKey();
                 await dbContext.SaveChangesAsync(cancellationToken);
                 steps.Add(new CodeGenStepLogDto("entity", entity.EntityName, true, $"Generated entity '{entity.EntityName}'."));
             }
@@ -179,6 +198,49 @@ public sealed class MmaCodeGenOrchestrator(CliDbContext dbContext, IEfMigrationR
             {
                 allSucceeded = false;
                 steps.Add(new CodeGenStepLogDto("entity", entity.EntityName, false, ex.Message));
+            }
+        }
+
+        // 1b. Sequentially apply CodeGen updates (service/controller regeneration) on already-applied entities
+        foreach (var entity in entities.Where(MmaSchemaMapper.HasPendingCodeGenUpdate))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                var options = EntityCodeGenOptions.FromServiceMethodsCsv(
+                    entity.HasService,
+                    entity.HasApi,
+                    entity.ServiceMethods);
+                var args = new List<string> { "g", "e", entity.EntityName, entity.PkType, Flags.MapperFlag, mapper };
+                args.AddRange(options.ToCliFlags());
+
+                var builder = EntityBuilder.New(args.ToArray(), project.Path)
+                    .WithCodeGenOptions(options);
+
+                string message;
+                if (options.GenerateService && options.EffectiveGenerateApiController)
+                {
+                    builder.GenerateService().GenerateController();
+                    message = $"Regenerated service and API controller for '{entity.EntityName}'.";
+                }
+                else if (options.GenerateService)
+                {
+                    builder.GenerateService();
+                    message = $"Regenerated service for '{entity.EntityName}'. API controller disabled (existing controller file left untouched if present).";
+                }
+                else
+                {
+                    message = $"Service and API controller disabled for '{entity.EntityName}' (existing generated files left untouched if present).";
+                }
+
+                entity.AppliedCodeGenState = options.ToStateKey();
+                await dbContext.SaveChangesAsync(cancellationToken);
+                steps.Add(new CodeGenStepLogDto("codegen", entity.EntityName, true, message));
+            }
+            catch (Exception ex)
+            {
+                allSucceeded = false;
+                steps.Add(new CodeGenStepLogDto("codegen", entity.EntityName, false, ex.Message));
             }
         }
 

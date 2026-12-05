@@ -400,4 +400,181 @@ public sealed class MmaCodeGenOrchestratorTests : IDisposable
         Assert.Equal(Path.Combine(nestedRoot, "NestedSolution", "NestedSolution.EntityFramework"), nestedEfPath);
         Assert.Equal(Path.Combine(nestedRoot, "NestedSolution", "NestedSolution.AppApi"), nestedApiPath);
     }
+
+    [Fact]
+    public async Task AppliedEntity_CodeGenChanges_AreDetectedPreviewedAndRegenerated()
+    {
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+
+        var createRes = await client.PostAsJsonAsync(
+            "/api/projects",
+            new CreateProjectRequest("Acme.Studio", _workDir, "AutoMapper"));
+        createRes.EnsureSuccessStatusCode();
+        var project = (await createRes.Content.ReadFromJsonAsync<ProjectSummaryDto>())!;
+
+        SchemaModelDto BuildSchema(TableCodeGenConfigDto? codeGen) => new(
+            Id: $"project-{project.Id}",
+            Name: project.Name,
+            Engine: "mssql",
+            Description: "",
+            UpdatedAt: DateTime.UtcNow.ToString("O"),
+            Tables:
+            [
+                new SchemaTableDto(
+                    Id: "t_widget",
+                    Name: "Widget",
+                    Schema: "dbo",
+                    StorageEngine: null,
+                    Charset: null,
+                    CodeGen: codeGen,
+                    Color: "blue",
+                    Comment: "",
+                    X: 100,
+                    Y: 100,
+                    Columns:
+                    [
+                        new SchemaColumnDto("c_widget_id", "Id", "uniqueidentifier", true, false, true, false, "", "", ""),
+                    ]),
+            ],
+            Relations: []);
+
+        // 1. Initial apply with Service & API disabled
+        var put1 = await client.PutAsJsonAsync(
+            $"/api/projects/{project.Id}/schema",
+            BuildSchema(new TableCodeGenConfigDto(false, null, false)));
+        put1.EnsureSuccessStatusCode();
+
+        var apply1Res = await client.PostAsJsonAsync(
+            $"/api/projects/{project.Id}/generate/apply",
+            new CodeGenApplyRequest(RunEfMigration: false));
+        apply1Res.EnsureSuccessStatusCode();
+        var apply1 = (await apply1Res.Content.ReadFromJsonAsync<CodeGenApplyResultDto>())!;
+        Assert.True(apply1.Succeeded);
+        Assert.Equal(0, apply1.SyncState.PendingCodeGenUpdates);
+
+        var projectsPath = Path.Combine(project.Path, "Acme.Studio");
+        var servicePath = Path.Combine(projectsPath, "Acme.Studio.Services", "WidgetService.cs");
+        var controllerPath = Path.Combine(projectsPath, "Acme.Studio.AppApi", "Controllers", "v1", "WidgetsController.cs");
+        Assert.False(File.Exists(servicePath));
+        Assert.False(File.Exists(controllerPath));
+
+        // 2. Enable Service (subset of methods) + API Controller on already-applied entity
+        var put2 = await client.PutAsJsonAsync(
+            $"/api/projects/{project.Id}/schema",
+            BuildSchema(new TableCodeGenConfigDto(
+                AddService: true,
+                ServiceMethods: new Dictionary<string, bool>
+                {
+                    ["getAll"] = true,
+                    ["select"] = false,
+                    ["find"] = true,
+                    ["add"] = false,
+                    ["update"] = false,
+                    ["delete"] = false,
+                },
+                AddApiController: true)));
+        put2.EnsureSuccessStatusCode();
+        var save2 = (await put2.Content.ReadFromJsonAsync<SaveSchemaResponseDto>())!;
+        Assert.Equal(1, save2.SyncState.PendingCodeGenUpdates);
+        Assert.True(Assert.Single(save2.SyncState.Entities).PendingCodeGenUpdate);
+
+        // Preview shows PendingCodeGenUpdates, not PendingEntities
+        var previewRes = await client.PostAsync($"/api/projects/{project.Id}/generate/preview", null);
+        previewRes.EnsureSuccessStatusCode();
+        var preview = (await previewRes.Content.ReadFromJsonAsync<CodeGenPreviewDto>())!;
+        Assert.Empty(preview.PendingEntities);
+        var update = Assert.Single(preview.PendingCodeGenUpdates!);
+        Assert.Equal("Widget", update.EntityName);
+        Assert.True(update.HasService);
+        Assert.True(update.HasApi);
+        Assert.Equal(["getAll", "find"], update.ServiceMethods);
+
+        // Apply regenerates Service + Controller and clears pending update
+        var apply2Res = await client.PostAsJsonAsync(
+            $"/api/projects/{project.Id}/generate/apply",
+            new CodeGenApplyRequest(RunEfMigration: false));
+        apply2Res.EnsureSuccessStatusCode();
+        var apply2 = (await apply2Res.Content.ReadFromJsonAsync<CodeGenApplyResultDto>())!;
+        Assert.True(apply2.Succeeded);
+        Assert.Equal(0, apply2.SyncState.PendingCodeGenUpdates);
+        Assert.Contains(apply2.Steps, s => s.Kind == "codegen" && s.Target == "Widget" && s.Succeeded);
+
+        Assert.True(File.Exists(servicePath));
+        Assert.True(File.Exists(controllerPath));
+        var serviceText = File.ReadAllText(servicePath);
+        Assert.Contains("All(QueryViewModel query)", serviceText);
+        Assert.Contains("Find(Guid id)", serviceText);
+        Assert.DoesNotContain("Delete(Guid id)", serviceText);
+
+        // 3. Disabling Service on applied entity is tracked & applied non-destructively
+        var put3 = await client.PutAsJsonAsync(
+            $"/api/projects/{project.Id}/schema",
+            BuildSchema(new TableCodeGenConfigDto(false, null, false)));
+        put3.EnsureSuccessStatusCode();
+        var save3 = (await put3.Content.ReadFromJsonAsync<SaveSchemaResponseDto>())!;
+        Assert.Equal(1, save3.SyncState.PendingCodeGenUpdates);
+
+        var apply3Res = await client.PostAsJsonAsync(
+            $"/api/projects/{project.Id}/generate/apply",
+            new CodeGenApplyRequest(RunEfMigration: false));
+        apply3Res.EnsureSuccessStatusCode();
+        var apply3 = (await apply3Res.Content.ReadFromJsonAsync<CodeGenApplyResultDto>())!;
+        Assert.True(apply3.Succeeded);
+        Assert.Equal(0, apply3.SyncState.PendingCodeGenUpdates);
+        Assert.True(File.Exists(servicePath));
+        Assert.True(File.Exists(controllerPath));
+    }
+
+    [Fact]
+    public async Task GetProjectSchema_HydratesNullCodeGenFromSqliteEntities()
+    {
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+
+        var createRes = await client.PostAsJsonAsync(
+            "/api/projects",
+            new CreateProjectRequest("Acme.Legacy", _workDir, "AutoMapper"));
+        createRes.EnsureSuccessStatusCode();
+        var project = (await createRes.Content.ReadFromJsonAsync<ProjectSummaryDto>())!;
+
+        var legacySchema = new SchemaModelDto(
+            Id: $"project-{project.Id}",
+            Name: project.Name,
+            Engine: "mssql",
+            Description: "",
+            UpdatedAt: DateTime.UtcNow.ToString("O"),
+            Tables:
+            [
+                new SchemaTableDto(
+                    Id: "t_order",
+                    Name: "Order",
+                    Schema: "dbo",
+                    StorageEngine: null,
+                    Charset: null,
+                    CodeGen: null,
+                    Color: "blue",
+                    Comment: "",
+                    X: 80,
+                    Y: 80,
+                    Columns:
+                    [
+                        new SchemaColumnDto("c_order_id", "Id", "uniqueidentifier", true, false, true, false, "", "", ""),
+                    ]),
+            ],
+            Relations: []);
+
+        var putRes = await client.PutAsJsonAsync($"/api/projects/{project.Id}/schema", legacySchema);
+        putRes.EnsureSuccessStatusCode();
+
+        var getRes = await client.GetAsync($"/api/projects/{project.Id}/schema");
+        getRes.EnsureSuccessStatusCode();
+        var loaded = (await getRes.Content.ReadFromJsonAsync<ProjectSchemaResponseDto>())!;
+        var table = Assert.Single(loaded.Schema.Tables);
+        Assert.NotNull(table.CodeGen);
+        Assert.True(table.CodeGen!.AddService);
+        Assert.True(table.CodeGen.AddApiController);
+        Assert.Equal(6, table.CodeGen.ServiceMethods?.Count);
+        Assert.All(table.CodeGen.ServiceMethods!.Values, Assert.True);
+    }
 }
