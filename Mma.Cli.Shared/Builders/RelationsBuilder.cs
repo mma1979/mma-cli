@@ -239,7 +239,7 @@ namespace Mma.Cli.Shared.Builders
             void UpdateProps()
             {
                 var lines = File.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains($"{ParentEntity}Validator _Validator;"));
+                var line = lines.First(l => l.Contains("_Validator;", StringComparison.Ordinal));
                 var index = lines.IndexOf(line) - 1;
 
                 lines.Insert(index, navigation);
@@ -355,7 +355,7 @@ namespace Mma.Cli.Shared.Builders
             void UpdateProperties()
             {
                 var lines = File.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains($"{ChiledEntity}Validator _Validator;"));
+                var line = lines.First(l => l.Contains("_Validator;", StringComparison.Ordinal));
                 var index = lines.IndexOf(line) - 1;
 
                 lines.Insert(index, navigation);
@@ -480,8 +480,7 @@ namespace Mma.Cli.Shared.Builders
             void UpdateConfig()
             {
                 var lines = File.ReadAllLines(path).ToList();
-                var line = lines.First(l => l.Contains("builder.HasIndex(e => e.IsDeleted);"));
-                var index = lines.IndexOf(line) + 2;
+                var index = BuildHelper.FindEntityConfigInsertionIndex(lines);
 
                 lines.Insert(index, config);
 

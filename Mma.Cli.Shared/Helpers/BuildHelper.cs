@@ -69,10 +69,82 @@ namespace Mma.Cli.Shared.Helpers
             return Path.GetDirectoryName(executablePath)!;
         }
 
-        public static string GetSetName(string componentName) =>
-           componentName.EndsWith("s") ? $"{componentName}es" :
-           componentName.EndsWith("y") ? $"{componentName.TrimEnd('y')}ies" :
-           $"{componentName}s";
+        public static string GetSetName(string componentName)
+        {
+            if (string.IsNullOrEmpty(componentName))
+            {
+                return componentName;
+            }
+
+            if (componentName.EndsWith("s", StringComparison.Ordinal))
+            {
+                return $"{componentName}es";
+            }
+
+            if (componentName.EndsWith("y", StringComparison.Ordinal)
+                && componentName.Length >= 2
+                && !"aeiouAEIOU".Contains(componentName[^2]))
+            {
+                return $"{componentName[..^1]}ies";
+            }
+
+            return $"{componentName}s";
+        }
+
+        public static void EnsureUsingDirective(List<string> lines, string usingDirective)
+        {
+            if (lines.Any(l => string.Equals(l.Trim(), usingDirective, StringComparison.Ordinal)))
+            {
+                return;
+            }
+
+            var lastUsingIdx = lines.FindLastIndex(l =>
+            {
+                var trimmed = l.TrimStart();
+                return trimmed.StartsWith("using ", StringComparison.Ordinal)
+                    && trimmed.EndsWith(';');
+            });
+
+            if (lastUsingIdx >= 0)
+            {
+                lines.Insert(lastUsingIdx + 1, usingDirective);
+                return;
+            }
+
+            var namespaceIdx = lines.FindIndex(l => l.TrimStart().StartsWith("namespace ", StringComparison.Ordinal));
+            if (namespaceIdx >= 0)
+            {
+                lines.Insert(namespaceIdx, string.Empty);
+                lines.Insert(namespaceIdx, usingDirective);
+                return;
+            }
+
+            lines.Insert(0, usingDirective);
+        }
+
+        public static int FindEntityConfigInsertionIndex(List<string> lines)
+        {
+            var anchorIdx = lines.FindIndex(l => l.Contains("builder.Property(e => e.DeletedDate)", StringComparison.Ordinal));
+            if (anchorIdx < 0)
+            {
+                anchorIdx = lines.FindIndex(l => l.Contains("builder.HasIndex(e => e.IsDeleted);", StringComparison.Ordinal));
+            }
+
+            if (anchorIdx < 0)
+            {
+                throw new InvalidOperationException("Could not find entity configuration insertion point.");
+            }
+
+            for (var i = anchorIdx; i < lines.Count; i++)
+            {
+                if (lines[i].TrimEnd().EndsWith(';'))
+                {
+                    return i + 1;
+                }
+            }
+
+            return anchorIdx + 1;
+        }
 
         public static (string solutionName, string projectsPath) CheckSolutionPath(string solutionPath)
         {

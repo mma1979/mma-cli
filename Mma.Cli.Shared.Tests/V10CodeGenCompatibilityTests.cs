@@ -103,19 +103,72 @@ public sealed class V10CodeGenCompatibilityTests : IDisposable
             .GenerateController();
 
         var dbContext = File.ReadAllText(Path.Combine(slnDir, "Acme.Orders.EntityFramework", "ApplicationDbContext.cs"));
+        Assert.Contains("using Acme.Orders.Core.Database.Tables;", dbContext);
+        Assert.Contains("using Acme.Orders.EntityFramework.EntityConfigurations;", dbContext);
         Assert.Contains("DbSet<Invoice>", dbContext);
         Assert.Contains("ApplyConfiguration(new InvoiceConfig())", dbContext);
 
         var mappingProfile = File.ReadAllText(Path.Combine(slnDir, "Acme.Orders.Core", "MappingProfile.cs"));
+        Assert.Contains("using Acme.Orders.Core.Database.Tables;", mappingProfile);
         Assert.Contains("CreateMap<Invoice", mappingProfile);
 
         var service = File.ReadAllText(Path.Combine(slnDir, "Acme.Orders.Services", "InvoiceService.cs"));
         Assert.Contains("using Mma.Caching;", service);
+        Assert.Contains("using ApplicationDbContext = Acme.Orders.EntityFramework.ApplicationDbContext;", service);
         Assert.DoesNotContain(".Services.Chache", service);
 
+        var servicesDi = File.ReadAllText(Path.Combine(slnDir, "Acme.Orders.Services", "ServicesDI.cs"));
+        Assert.Contains("builder.Services.AddScoped<InvoiceService>();", servicesDi);
+
         var controller = File.ReadAllText(Path.Combine(slnDir, "Acme.Orders.AppApi", "Controllers", "v1", "InvoicesController.cs"));
+        Assert.Contains("using Mma.AspNetCore.Controllers.v1;", controller);
         Assert.Contains("using Mma.AspNetCore.Infrastructure.Attributes;", controller);
+        Assert.Contains("(User.FindFirstValue(\"Id\") ?? string.Empty).ToGuid()", controller);
         Assert.DoesNotContain(".Infrastrcture.", controller);
+    }
+
+    [Fact]
+    public void PropertiesAndRelations_InsertAfterDeletedDateColumnType_AndAvoidNullableWarnings()
+    {
+        var slnDir = CreateV10ThinSolution("Acme.Orders");
+        EntityBuilder.New(["g", "e", "Country", "Guid"], slnDir)
+            .GenerateModels().GenerateValidator().GenerateEntity().GenerateEntityConfig().DbContextMapping();
+        EntityBuilder.New(["g", "e", "Client", "Guid"], slnDir)
+            .GenerateModels().GenerateValidator().GenerateEntity().GenerateEntityConfig().DbContextMapping();
+
+        PropertiesBuilder.New(["g", "p", "Country", "Name", "string", "false"], Mappers.AutoMapper, slnDir)
+            .UpdateEntityModels().UpdateEntity().UpdateEntityConfig();
+        PropertiesBuilder.New(["g", "p", "Client", "ExternalRef", "Guid", "true"], Mappers.AutoMapper, slnDir)
+            .UpdateEntityModels().UpdateEntity().UpdateEntityConfig();
+        RelationsBuilder.New(["g", "r", "Country", "Client", "CountryId", "Guid"], slnDir)
+            .UpdateParentDtos().UpdateChildDtos().UpdateParentEntity().UpdateChildEntity().UpdateParentEntityConfig();
+
+        var countryEntity = File.ReadAllText(Path.Combine(slnDir, "Acme.Orders.Core", "Database", "Tables", "Country.cs"));
+        Assert.Contains("CountryValidator? _Validator;", countryEntity);
+        Assert.Contains("public string Name {get; private set;} = string.Empty;", countryEntity);
+
+        var countryConfig = File.ReadAllText(Path.Combine(slnDir, "Acme.Orders.EntityFramework", "EntityConfigurations", "CountryConfig.cs"));
+        var deletedDateIdx = countryConfig.IndexOf("builder.Property(e => e.DeletedDate)", StringComparison.Ordinal);
+        var hasColumnTypeIdx = countryConfig.IndexOf(".HasColumnType(\"datetime\");", deletedDateIdx, StringComparison.Ordinal);
+        var nameConfigIdx = countryConfig.IndexOf("builder.Property(e => e.Name).HasMaxLength(255);", StringComparison.Ordinal);
+        var relConfigIdx = countryConfig.IndexOf("builder.HasMany(e => e.Clients)", StringComparison.Ordinal);
+        Assert.True(deletedDateIdx >= 0 && hasColumnTypeIdx > deletedDateIdx);
+        Assert.True(nameConfigIdx > hasColumnTypeIdx, "Property config must be inserted after DeletedDate .HasColumnType(\"datetime\");");
+        Assert.True(relConfigIdx > hasColumnTypeIdx, "Relation config must be inserted after DeletedDate .HasColumnType(\"datetime\");");
+
+        var clientConfig = File.ReadAllText(Path.Combine(slnDir, "Acme.Orders.EntityFramework", "EntityConfigurations", "ClientConfig.cs"));
+        Assert.DoesNotContain("ExternalRef", clientConfig);
+    }
+
+    [Theory]
+    [InlineData("Country", "Countries")]
+    [InlineData("ApiKey", "ApiKeys")]
+    [InlineData("AoiKey", "AoiKeys")]
+    [InlineData("Status", "Statuses")]
+    [InlineData("Client", "Clients")]
+    public void BuildHelper_GetSetName_HandlesConsonantAndVowelY(string singular, string expectedPlural)
+    {
+        Assert.Equal(expectedPlural, BuildHelper.GetSetName(singular));
     }
 
     [Fact]

@@ -34,6 +34,7 @@ namespace Mma.Cli.Shared.Templates.AutoMapper
 		}
 
 		private const string Header = @"using $SolutionName.AppApi.Controllers.v1;
+using Mma.AspNetCore.Controllers.v1;
 using Mma.Common;
 using Mma.AspNetCore.Services;
 using $SolutionName.Core.Database.Tables;
@@ -92,7 +93,7 @@ namespace $SolutionName.AppApi.Controllers.v1
 
 			try
 			{
-				query.UserId = User.FindFirstValue(""Id"").ToGuid();
+				query.UserId = (User.FindFirstValue(""Id"") ?? string.Empty).ToGuid();
 				if (string.IsNullOrEmpty(query.Fields))
 				{
 					var data = await _$EntityVarNameService.All(query);
@@ -145,7 +146,7 @@ namespace $SolutionName.AppApi.Controllers.v1
 
 			try
 			{
-				query.UserId = User.FindFirstValue(""Id"").ToGuid();
+				query.UserId = (User.FindFirstValue(""Id"") ?? string.Empty).ToGuid();
 				var data = await _$EntityVarNameService.All(query);
 				data.Messages = [.. data.Messages.Select(m => _translator.Translate(m, Language))];
 				if (data.IsSuccess)
@@ -188,7 +189,7 @@ namespace $SolutionName.AppApi.Controllers.v1
 
 			try
 			{
-				query.UserId = User.FindFirstValue(""Id"").ToGuid();
+				query.UserId = (User.FindFirstValue(""Id"") ?? string.Empty).ToGuid();
 				var selectedData = await _$EntityVarNameService.Select(query);
 				selectedData.Messages = [.. selectedData.Messages.Select(m => _translator.Translate(m, Language))];
 				if (selectedData.IsSuccess)

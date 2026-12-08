@@ -25,6 +25,7 @@ namespace Mma.Cli.Shared.Templates.Mappster
         private const string Header = @"using $SolutionName.Core.Database.Tables;
 using Mma.Core.Models;
 using $SolutionName.EntityFramework;
+using ApplicationDbContext = $SolutionName.EntityFramework.ApplicationDbContext;
 using Mma.Caching;
 using Mma.Core.Consts;
 

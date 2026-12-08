@@ -28,7 +28,7 @@ namespace $SolutionName.Core.Database.Tables
         
 
 
-        $EntityNameValidator _Validator;
+        $EntityNameValidator? _Validator;
         private $EntityNameValidator Validator
         {
             get

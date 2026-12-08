@@ -129,7 +129,9 @@ namespace Mma.Cli.Shared.Builders
                 var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ModifyModel");
 
                 var lines = File.ReadAllLines(modelFilePath).ToList();
-                var line = lines.FirstOrDefault(l => l.Contains(property));
+                var legacyProperty = BuildProperty(false, includeDefaultInitializer: false);
+                var line = lines.FirstOrDefault(l => l.Contains(property))
+                    ?? lines.FirstOrDefault(l => l.Contains(legacyProperty));
                 var index = line is null ? -1 : lines.IndexOf(line);
                 if (index < 0)
                 {
@@ -151,7 +153,9 @@ namespace Mma.Cli.Shared.Builders
                 var readDtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ReadModel");
 
                 var lines = File.ReadAllLines(readDtoFilePath).ToList();
-                var line = lines.FirstOrDefault(l => l.Contains(property));
+                var legacyProperty = BuildProperty(false, includeDefaultInitializer: false);
+                var line = lines.FirstOrDefault(l => l.Contains(property))
+                    ?? lines.FirstOrDefault(l => l.Contains(legacyProperty));
                 var index = line is null ? -1 : lines.IndexOf(line);
                 if (index < 0)
                 {
@@ -196,7 +200,7 @@ namespace Mma.Cli.Shared.Builders
             void UpdateProps()
             {
                 var lines = File.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains($"{EntityName}Validator _Validator;"));
+                var line = lines.First(l => l.Contains("_Validator;", StringComparison.Ordinal));
                 var index = lines.IndexOf(line) - 1;
 
                 lines.Insert(index, property);
@@ -241,7 +245,13 @@ namespace Mma.Cli.Shared.Builders
             void RemoveProps()
             {
                 var lines = File.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains(property));
+                var legacyProperty = BuildProperty(true, includeDefaultInitializer: false);
+                var line = lines.FirstOrDefault(l => l.Contains(property))
+                    ?? lines.FirstOrDefault(l => l.Contains(legacyProperty));
+                if (line is null)
+                {
+                    return;
+                }
                 var index = lines.IndexOf(line);
 
                 lines.RemoveAt(index);
@@ -321,7 +331,7 @@ namespace Mma.Cli.Shared.Builders
                     PkTypes.STRING => $"builder.Property(e => e.{PropertyName}).HasMaxLength(255);",
                     PkTypes.DECIMAL => $"builder.Property(e => e.{PropertyName}).HasColumnType(\"decimal(9,3)\");",
                     PkTypes.DATE_TIME => $"builder.Property(e => e.{PropertyName}).HasColumnType(\"datetime\");",
-                    PkTypes.GUID => $"builder.Property(e => e.{PropertyName}).HasDefaultValueSql(\"newid()\");",
+                    PkTypes.GUID when !Nullable => $"builder.Property(e => e.{PropertyName}).HasDefaultValueSql(\"newid()\");",
                     _ => ""
                 };
 
@@ -331,8 +341,7 @@ namespace Mma.Cli.Shared.Builders
                 }
 
                 var lines = File.ReadAllLines(path).ToList();
-                var line = lines.First(l => l.Contains("builder.HasIndex(e => e.IsDeleted);"));
-                var index = lines.IndexOf(line) + 2;
+                var index = BuildHelper.FindEntityConfigInsertionIndex(lines);
 
                 lines.Insert(index, config);
 
@@ -390,12 +399,17 @@ namespace Mma.Cli.Shared.Builders
         }
 
        
-        private string BuildProperty(bool isPrivateSet)
+        private string BuildProperty(bool isPrivateSet, bool includeDefaultInitializer = true)
         {
             var modifier = isPrivateSet ? "private " : "";
             string nullable = Nullable ? "?" : "";
+            var initializer = includeDefaultInitializer
+                && !Nullable
+                && string.Equals(DataType, PkTypes.STRING, StringComparison.OrdinalIgnoreCase)
+                ? " = string.Empty;"
+                : "";
 
-            return $"public {DataType}{nullable} {PropertyName} {{get; {modifier}set;}}";
+            return $"public {DataType}{nullable} {PropertyName} {{get; {modifier}set;}}{initializer}";
         }
 
         

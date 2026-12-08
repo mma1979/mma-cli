@@ -217,6 +217,7 @@ namespace Mma.Cli.Shared.Builders
             }
 
             var lines = ReadLines();
+            BuildHelper.EnsureUsingDirective(lines, $"using {SolutionName}.Core.Database.Tables;");
             InsertAutoMapperConfig(lines);
             RewriteAutoMapperProfile(lines);
 
@@ -361,6 +362,8 @@ namespace Mma.Cli.Shared.Builders
 
             var entitySetName = BuildHelper.GetSetName(ComponentName);
             var lines = ReadLines();
+            BuildHelper.EnsureUsingDirective(lines, $"using {SolutionName}.Core.Database.Tables;");
+            BuildHelper.EnsureUsingDirective(lines, $"using {SolutionName}.EntityFramework.EntityConfigurations;");
             InsertDbSetEntry(lines, entitySetName);
             InsertConfigEntry(lines);
             RewriteApplicationDbContext(lines);
@@ -399,7 +402,49 @@ namespace Mma.Cli.Shared.Builders
             writer.Flush();
             writer.Close();
 
+            RegisterServiceInDi();
+
             return this;
+        }
+
+        private void RegisterServiceInDi()
+        {
+            var servicesDiPath = Path.Combine(ProjectsPath, $"{SolutionName}.Services", "ServicesDI.cs");
+            if (!File.Exists(servicesDiPath))
+            {
+                return;
+            }
+
+            var serviceTypeName = $"{ComponentName}Service";
+            var registrationLine = $"        builder.Services.AddScoped<{serviceTypeName}>();";
+            var lines = File.ReadAllLines(servicesDiPath).ToList();
+
+            if (lines.Any(l => l.Contains($"AddScoped<{serviceTypeName}>", StringComparison.Ordinal)
+                || l.Contains($"AddTransient<{serviceTypeName}>", StringComparison.Ordinal)
+                || l.Contains($"AddSingleton<{serviceTypeName}>", StringComparison.Ordinal)))
+            {
+                return;
+            }
+
+            var idx = lines.FindLastIndex(l => l.Contains("builder.Services.AddScoped<", StringComparison.Ordinal));
+            if (idx < 0)
+            {
+                idx = lines.FindIndex(l => l.Contains("// Register your solution-specific services here", StringComparison.Ordinal));
+            }
+            if (idx < 0)
+            {
+                idx = lines.FindIndex(l => l.Contains("return builder;", StringComparison.Ordinal)) - 1;
+            }
+            if (idx < 0)
+            {
+                return;
+            }
+
+            lines.Insert(idx + 1, registrationLine);
+            using StreamWriter sw = new(servicesDiPath);
+            sw.Write(string.Join('\n', lines));
+            sw.Flush();
+            sw.Close();
         }
 
         public EntityBuilder GenerateController() => GenerateController(CodeGenOptions.EffectiveGenerateApiController);

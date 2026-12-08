@@ -205,15 +205,20 @@ public static class MmaSchemaMapper
         var fkColumnsByTableId = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var rel in schema.Relations)
         {
-            if (!fkColumnsByTableId.TryGetValue(rel.SourceTableId, out var set))
+            var isOneToMany = string.Equals(rel.Cardinality, "1:N", StringComparison.OrdinalIgnoreCase);
+            var fkTableId = isOneToMany ? rel.TargetTableId : rel.SourceTableId;
+            var fkColId = isOneToMany ? rel.TargetColumnId : rel.SourceColumnId;
+            var fkColIds = isOneToMany ? rel.TargetColumnIds : rel.SourceColumnIds;
+
+            if (!fkColumnsByTableId.TryGetValue(fkTableId, out var set))
             {
                 set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                fkColumnsByTableId[rel.SourceTableId] = set;
+                fkColumnsByTableId[fkTableId] = set;
             }
-            set.Add(rel.SourceColumnId);
-            if (rel.SourceColumnIds is not null)
+            set.Add(fkColId);
+            if (fkColIds is not null)
             {
-                foreach (var cid in rel.SourceColumnIds)
+                foreach (var cid in fkColIds)
                 {
                     set.Add(cid);
                 }
@@ -357,8 +362,12 @@ public static class MmaSchemaMapper
 
         foreach (var rel in schema.Relations)
         {
-            if (!tableIdToEntity.TryGetValue(rel.TargetTableId, out var parentEntity) ||
-                !tableIdToEntity.TryGetValue(rel.SourceTableId, out var childEntity))
+            var isOneToMany = string.Equals(rel.Cardinality, "1:N", StringComparison.OrdinalIgnoreCase);
+            var parentTableId = isOneToMany ? rel.SourceTableId : rel.TargetTableId;
+            var childTableId = isOneToMany ? rel.TargetTableId : rel.SourceTableId;
+
+            if (!tableIdToEntity.TryGetValue(parentTableId, out var parentEntity) ||
+                !tableIdToEntity.TryGetValue(childTableId, out var childEntity))
             {
                 continue;
             }
