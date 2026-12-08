@@ -152,4 +152,17 @@ public sealed class V10CodeGenCompatibilityTests : IDisposable
     {
         Assert.Equal(expected, IdentifierValidator.IsValid(input));
     }
+
+    [Fact]
+    public void EntityCodeGenOptions_All_Enables_All_Six_Service_Methods()
+    {
+        var opts = EntityCodeGenOptions.FromServiceMethodsCsv(true, true, "all");
+
+        Assert.True(opts.GetAll);
+        Assert.True(opts.Select);
+        Assert.True(opts.Find);
+        Assert.True(opts.Add);
+        Assert.True(opts.Update);
+        Assert.True(opts.Delete);
+    }
 }

@@ -15,7 +15,11 @@ const LIVE_DATABASE_ENGINES: readonly LiveDatabaseEngine[] = [
   'mssql',
 ];
 
-const DEFAULT_SUPPORTED_DATABASE_ENGINES: readonly DatabaseEngine[] = ['mssql'];
+const DEFAULT_SUPPORTED_DATABASE_ENGINES: readonly DatabaseEngine[] = [
+  'mssql',
+  'postgresql',
+  'mysql',
+];
 
 function parseSupportedDatabaseEngines(raw: string | undefined): readonly DatabaseEngine[] {
   if (!raw || !raw.trim()) {

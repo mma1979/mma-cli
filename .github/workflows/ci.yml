@@ -1,0 +1,61 @@
+name: CI — Build, Test, and Audit MMA CLI
+
+on:
+  pull_request:
+    branches: [ main, mma-cli-10 ]
+  push:
+    branches: [ main, mma-cli-10 ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build, Test, and Audit (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: Mma.Cli.Web/package-lock.json
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build and type-check Mma.Cli.Web
+        working-directory: Mma.Cli.Web
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+
+      - name: Build .NET solution
+        run: dotnet build Mma.Cli.sln -c Release --nologo
+
+      - name: Audit NuGet packages for vulnerabilities
+        shell: pwsh
+        run: |
+          $out = dotnet list Mma.Cli.sln package --vulnerable --include-transitive 2>&1 | Out-String
+          Write-Output $out
+          if ($out -match 'has the following vulnerable packages') {
+            Write-Error "Vulnerable NuGet packages detected."
+            exit 1
+          }
+
+      - name: Run Mma.Cli.Shared.Tests
+        run: dotnet exec Mma.Cli.Shared.Tests/bin/Release/net10.0/Mma.Cli.Shared.Tests.dll
+
+      - name: Run Mma.Cli.Bff.Tests
+        run: dotnet exec Mma.Cli.Bff.Tests/bin/Release/net10.0/Mma.Cli.Bff.Tests.dll

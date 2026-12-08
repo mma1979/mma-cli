@@ -112,7 +112,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ResultViewModel<List<$EntityNameReadModel>>
                 {
                     IsSuccess = false,
@@ -177,7 +177,7 @@ namespace $SolutionName.Services
 	catch (Exception ex)
 	{
 
-		_logger.LogError(ex.Message, ex);
+		_logger.LogError(ex, ""An error occurred in $EntityNameService."");
 		return new()
 		{
 			IsSuccess = false,
@@ -220,7 +220,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ResultViewModel<$EntityNameModifyModel>
                 {
                     IsSuccess = false,
@@ -258,7 +258,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ResultViewModel<$EntityNameModifyModel>
                 {
                     IsSuccess = false,
@@ -292,7 +292,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,
@@ -339,7 +339,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,
@@ -384,7 +384,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,

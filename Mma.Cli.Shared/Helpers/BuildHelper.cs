@@ -12,26 +12,55 @@ namespace Mma.Cli.Shared.Helpers
 {
     public static class BuildHelper
     {
-        public static string DetectMapper()
-        {
-            var solutionPath = Directory.GetCurrentDirectory();
-
-            var files = Directory.GetFiles(solutionPath, "MappingProfile.cs", SearchOption.AllDirectories);
-
-            return files.Any() ?
-                Mappers.AutoMapper :
-                Mappers.Mapster;
-
-        }
+        public static string DetectMapper() => DetectMapper(Directory.GetCurrentDirectory());
 
         public static string DetectMapper(string solutionPath)
         {
-            var files = Directory.GetFiles(solutionPath, "MappingProfile.cs", SearchOption.AllDirectories);
+            if (string.IsNullOrWhiteSpace(solutionPath) || !Directory.Exists(solutionPath))
+            {
+                return Mappers.Mapster;
+            }
 
-            return files.Any() ?
-                Mappers.AutoMapper :
-                Mappers.Mapster;
+            // O(1) fast path: check <SolutionName>.Core/MappingProfile.cs directly
+            var slnFile = Directory.EnumerateFiles(solutionPath, "*.slnx", SearchOption.TopDirectoryOnly)
+                .Concat(Directory.EnumerateFiles(solutionPath, "*.sln", SearchOption.TopDirectoryOnly))
+                .FirstOrDefault();
 
+            if (!string.IsNullOrWhiteSpace(slnFile))
+            {
+                var solutionName = Path.GetFileNameWithoutExtension(slnFile);
+                var projectsPath = ResolveProjectsPath(solutionPath, solutionName);
+                var directProfile = Path.Combine(projectsPath, $"{solutionName}.Core", "MappingProfile.cs");
+                if (File.Exists(directProfile))
+                {
+                    return Mappers.AutoMapper;
+                }
+
+                var directMapster = Path.Combine(projectsPath, $"{solutionName}.Core", "MapsterConfig.cs");
+                if (File.Exists(directMapster))
+                {
+                    return Mappers.Mapster;
+                }
+            }
+
+            // Bounded fallback avoiding node_modules, .git, bin, and obj
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+                MaxRecursionDepth = 4
+            };
+            foreach (var file in Directory.EnumerateFiles(solutionPath, "MappingProfile.cs", options))
+            {
+                if (!file.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                    && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                    && !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Mappers.AutoMapper;
+                }
+            }
+
+            return Mappers.Mapster;
         }
 
         public static string GetExecutablePath()

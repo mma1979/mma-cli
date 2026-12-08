@@ -70,7 +70,7 @@ internal static class UiLauncher
             }))
             .ExecuteAsync(linkedCts.Token);
 
-        var ready = await WaitForHealthAsync(baseUrl, linkedCts.Token);
+        var ready = await WaitForHealthAsync(baseUrl, serverTask.Task, linkedCts.Token);
         if (!ready)
         {
             linkedCts.Cancel();
@@ -125,13 +125,18 @@ internal static class UiLauncher
         return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
-    private static async Task<bool> WaitForHealthAsync(string baseUrl, CancellationToken cancellationToken)
+    private static async Task<bool> WaitForHealthAsync(string baseUrl, Task serverTask, CancellationToken cancellationToken)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(1) };
         var deadline = DateTime.UtcNow.AddSeconds(15);
 
         while (DateTime.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
         {
+            if (serverTask.IsCompleted)
+            {
+                return false;
+            }
+
             try
             {
                 using var response = await http.GetAsync($"{baseUrl}/api/health", cancellationToken);

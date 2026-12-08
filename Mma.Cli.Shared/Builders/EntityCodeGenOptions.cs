@@ -129,10 +129,23 @@ public sealed record EntityCodeGenOptions(
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        if (tokens.Contains("all"))
+        {
+            return new EntityCodeGenOptions(
+                GenerateService: generateService,
+                GenerateApiController: effectiveApi,
+                GetAll: true,
+                Select: true,
+                Find: true,
+                Add: true,
+                Update: true,
+                Delete: true);
+        }
+
         return new EntityCodeGenOptions(
             GenerateService: generateService,
             GenerateApiController: effectiveApi,
-            GetAll: tokens.Contains(MethodGetAll) || tokens.Contains("all"),
+            GetAll: tokens.Contains(MethodGetAll),
             Select: tokens.Contains(MethodSelect),
             Find: tokens.Contains(MethodFind),
             Add: tokens.Contains(MethodAdd),

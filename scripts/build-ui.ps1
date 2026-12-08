@@ -31,8 +31,7 @@ dotnet publish $bffProj `
     -c $Configuration `
     -o $uiOutDir `
     --disable-build-servers `
-    -p:UseSharedCompilation=false `
-    -p:NuGetAudit=false
+    -p:UseSharedCompilation=false
 
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish Mma.Cli.Bff failed" }
 

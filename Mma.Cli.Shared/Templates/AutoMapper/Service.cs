@@ -114,7 +114,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,
@@ -179,7 +179,7 @@ namespace $SolutionName.Services
 			catch (Exception ex)
 			{
 
-				_logger.LogError(ex.Message, ex);
+				_logger.LogError(ex, ""An error occurred in $EntityNameService."");
 				return new()
 				{
 					IsSuccess = false,
@@ -222,7 +222,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,
@@ -260,7 +260,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,
@@ -294,7 +294,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,
@@ -341,7 +341,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,
@@ -386,7 +386,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,

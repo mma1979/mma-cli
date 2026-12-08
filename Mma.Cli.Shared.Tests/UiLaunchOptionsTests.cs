@@ -22,12 +22,13 @@ public sealed class UiLaunchOptionsTests
     [Fact]
     public void Parse_CustomOptions_ParsesAllFlags()
     {
-        var opts = UiLaunchOptions.Parse(["ui", "--port", "0", "--no-browser", "--no-local-db", "--path", "."]);
+        var targetPath = Path.GetFullPath(AppContext.BaseDirectory);
+        var opts = UiLaunchOptions.Parse(["ui", "--port", "0", "--no-browser", "--no-local-db", "--path", targetPath]);
 
         Assert.Equal(0, opts.Port);
         Assert.False(opts.OpenBrowser);
         Assert.False(opts.AllowLocalDb);
-        Assert.Equal(Path.GetFullPath("."), opts.InitialPath);
+        Assert.Equal(targetPath, opts.InitialPath);
     }
 
     [Fact]
