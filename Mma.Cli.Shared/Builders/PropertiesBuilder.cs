@@ -13,13 +13,13 @@ namespace Mma.Cli.Shared.Builders
     public class PropertiesBuilder
     {
         public string SolutionPath { get; private set; }
-        public string SolutionName { get; private set; }
-        public string ProjectsPath { get; private set; }
-        public string Mapper { get; private set; }
+        public string SolutionName { get; private set; } = string.Empty;
+        public string ProjectsPath { get; private set; } = string.Empty;
+        public string Mapper { get; private set; } = string.Empty;
 
-        public string EntityName { get; set; }
-        public string PropertyName { get; set; }
-        public string DataType { get; set; }
+        public string EntityName { get; set; } = string.Empty;
+        public string PropertyName { get; set; } = string.Empty;
+        public string DataType { get; set; } = string.Empty;
         public bool Nullable { get; set; }
         public bool RemoveFlag { get; set; }
 

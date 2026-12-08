@@ -47,8 +47,7 @@ var allowedOrigins = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 {
     "http://localhost:5080",
     "http://127.0.0.1:5080",
-    "http://[::1]:5080",
-    "https://localhost:44361"
+    "http://[::1]:5080"
 };
 
 foreach (var rawUrl in configuredUrls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -81,7 +80,7 @@ if (configuredOrigins is not null)
 }
 
 var appVersion = Assembly.GetExecutingAssembly()
-    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0] ?? "5.0.0";
+    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0] ?? "10.0.1";
 
 builder.Services.AddSingleton(sp =>
 {

@@ -353,8 +353,8 @@ public class Program
 
     private static void LogEquivalentCommand(string type, params object[] parameters)
     {
-        var commandParts = new List<string> { "mma", "g" };
-        commandParts.AddRange(parameters.Select(p => p.ToString()));
+        var commandParts = new List<string> { "mma", "g", type };
+        commandParts.AddRange(parameters.Select(p => p.ToString() ?? string.Empty).Where(s => !string.IsNullOrEmpty(s)));
         Output.Warning($"Equivalent Command: {string.Join(" ", commandParts)}");
     }
 }
