@@ -80,7 +80,7 @@ if (configuredOrigins is not null)
 }
 
 var appVersion = Assembly.GetExecutingAssembly()
-    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0] ?? "10.0.1";
+    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0] ?? "10.1.0";
 
 builder.Services.AddSingleton(sp =>
 {
