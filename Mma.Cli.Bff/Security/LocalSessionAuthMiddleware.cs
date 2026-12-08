@@ -18,17 +18,15 @@ public sealed class LocalSessionAuthMiddleware(RequestDelegate next)
             return;
         }
 
-        if (!sessionOptions.RequiresSessionAuth)
-        {
-            await next(context);
-            return;
-        }
-
         var origin = context.Request.Headers.Origin.ToString();
         var requestHost = context.Request.Host.ToString();
 
-        // Enforce origin/host when Origin is supplied or on any state-changing HTTP method.
-        if (!string.IsNullOrWhiteSpace(origin) || !HttpMethods.IsGet(context.Request.Method))
+        // Always validate Origin/Host when Origin is supplied (including standalone mode without MMA_UI_TOKEN)
+        // to block browser CSRF/DNS-rebinding, and also require it on all non-GET calls when session auth is active.
+        var shouldValidateOrigin = !string.IsNullOrWhiteSpace(origin)
+            || (sessionOptions.RequiresSessionAuth && !HttpMethods.IsGet(context.Request.Method));
+
+        if (shouldValidateOrigin)
         {
             try
             {
@@ -42,6 +40,12 @@ public sealed class LocalSessionAuthMiddleware(RequestDelegate next)
                     context.RequestAborted);
                 return;
             }
+        }
+
+        if (!sessionOptions.RequiresSessionAuth)
+        {
+            await next(context);
+            return;
         }
 
         var cookie = context.Request.Cookies[LocalSessionOptions.CookieName];

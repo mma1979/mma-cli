@@ -42,9 +42,9 @@ namespace Mma.Cli.Shared.Builders
 
             var builder = new RelationsBuilder
             {
-                ParentEntity = args[2],
-                ChiledEntity = args[3],
-                ForeignKey = args[4],
+                ParentEntity = IdentifierValidator.EnsureValid(args[2], nameof(ParentEntity)),
+                ChiledEntity = IdentifierValidator.EnsureValid(args[3], nameof(ChiledEntity)),
+                ForeignKey = IdentifierValidator.EnsureValid(args[4], nameof(ForeignKey)),
                 ForeignDataType = args[5],
                 RemoveFlag = args.Contains(Flags.RemoveFlag)
             };
@@ -67,9 +67,9 @@ namespace Mma.Cli.Shared.Builders
 
             var builder = new RelationsBuilder(solutionPath)
             {
-                ParentEntity = args[2],
-                ChiledEntity = args[3],
-                ForeignKey = args[4],
+                ParentEntity = IdentifierValidator.EnsureValid(args[2], nameof(ParentEntity)),
+                ChiledEntity = IdentifierValidator.EnsureValid(args[3], nameof(ChiledEntity)),
+                ForeignKey = IdentifierValidator.EnsureValid(args[4], nameof(ForeignKey)),
                 ForeignDataType = args[5],
                 RemoveFlag = args.Contains(Flags.RemoveFlag)
             };

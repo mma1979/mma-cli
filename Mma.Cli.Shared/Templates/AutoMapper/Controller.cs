@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 
 using Mma.Cli.Shared.Builders;
 
@@ -34,13 +34,13 @@ namespace Mma.Cli.Shared.Templates.AutoMapper
 		}
 
 		private const string Header = @"using $SolutionName.AppApi.Controllers.v1;
-using $SolutionName.Common;
-using $SolutionName.AppApi.Services;
+using Mma.Common;
+using Mma.AspNetCore.Services;
 using $SolutionName.Core.Database.Tables;
-using $SolutionName.Core.Models;
+using Mma.Core.Models;
 using $SolutionName.Services;
-using $SolutionName.Core.Consts;
-using $SolutionName.Common.Extensions;
+using Mma.Core.Consts;
+using Mma.Common.Extensions;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
@@ -50,7 +50,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using $SolutionName.AppApi.Infrastrcture.Attributes;
+using Mma.AspNetCore.Infrastructure.Attributes;
 
 using Asp.Versioning;
 using System.Security.Claims;

@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 
 using Mma.Cli.Shared.Builders;
 
@@ -25,10 +25,10 @@ namespace Mma.Cli.Shared.Templates.AutoMapper
         private const string Header = @"using AutoMapper;
 
 using $SolutionName.Core.Database.Tables;
-using $SolutionName.Core.Models;
+using Mma.Core.Models;
 using $SolutionName.EntityFramework;
-using $SolutionName.Services.Chache;
-using $SolutionName.Core.Consts;
+using Mma.Caching;
+using Mma.Core.Consts;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;

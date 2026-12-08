@@ -47,8 +47,8 @@ namespace Mma.Cli.Shared.Builders
             var builder = new PropertiesBuilder
             {
                 Mapper = mapper,
-                EntityName = args[2],
-                PropertyName = args[3],
+                EntityName = IdentifierValidator.EnsureValid(args[2], nameof(EntityName)),
+                PropertyName = IdentifierValidator.EnsureValid(args[3], nameof(PropertyName)),
                 DataType = args[4],
                 Nullable = args[5].ToLower() == "true",
                 RemoveFlag = args.Contains(Flags.RemoveFlag),
@@ -74,8 +74,8 @@ namespace Mma.Cli.Shared.Builders
             var builder = new PropertiesBuilder(solutionPath)
             {
                 Mapper = mapper,
-                EntityName = args[2],
-                PropertyName = args[3],
+                EntityName = IdentifierValidator.EnsureValid(args[2], nameof(EntityName)),
+                PropertyName = IdentifierValidator.EnsureValid(args[3], nameof(PropertyName)),
                 DataType = args[4],
                 Nullable = args[5].ToLower() == "true",
                 RemoveFlag = args.Contains(Flags.RemoveFlag),
@@ -316,19 +316,23 @@ namespace Mma.Cli.Shared.Builders
 
             void UpdateConfig()
             {
-                var lines = File.ReadAllLines(path).ToList();
-                var line = lines.First(l => l.Contains("builder.HasIndex(e => e.IsDeleted);"));
-                var index = lines.IndexOf(line) + 2;
-
                 var config = DataType switch
                 {
                     PkTypes.STRING => $"builder.Property(e => e.{PropertyName}).HasMaxLength(255);",
                     PkTypes.DECIMAL => $"builder.Property(e => e.{PropertyName}).HasColumnType(\"decimal(9,3)\");",
                     PkTypes.DATE_TIME => $"builder.Property(e => e.{PropertyName}).HasColumnType(\"datetime\");",
-                    PkTypes.GUID => $"builder.Property(e => e.{PropertyName}).HasDefaultValue(\"newid()\");",
+                    PkTypes.GUID => $"builder.Property(e => e.{PropertyName}).HasDefaultValueSql(\"newid()\");",
                     _ => ""
-
                 };
+
+                if (string.IsNullOrWhiteSpace(config))
+                {
+                    return;
+                }
+
+                var lines = File.ReadAllLines(path).ToList();
+                var line = lines.First(l => l.Contains("builder.HasIndex(e => e.IsDeleted);"));
+                var index = lines.IndexOf(line) + 2;
 
                 lines.Insert(index, config);
 
@@ -341,20 +345,32 @@ namespace Mma.Cli.Shared.Builders
 
             void RemoveConfig()
             {
-                var lines = File.ReadAllLines(path).ToList();
-
                 var config = DataType switch
                 {
                     PkTypes.STRING => $"builder.Property(e => e.{PropertyName}).HasMaxLength(255);",
                     PkTypes.DECIMAL => $"builder.Property(e => e.{PropertyName}).HasColumnType(\"decimal(9,3)\");",
                     PkTypes.DATE_TIME => $"builder.Property(e => e.{PropertyName}).HasColumnType(\"datetime\");",
-                    PkTypes.GUID => $"builder.Property(e => e.{PropertyName}).HasDefaultValue(\"newid()\");",
+                    PkTypes.GUID => $"builder.Property(e => e.{PropertyName}).HasDefaultValueSql(\"newid()\");",
                     _ => ""
-
                 };
 
-                var line = lines.First(l => l.Contains(config));
-                var index = lines.IndexOf(line);
+                if (string.IsNullOrWhiteSpace(config))
+                {
+                    return;
+                }
+
+                var lines = File.ReadAllLines(path).ToList();
+                var index = lines.FindIndex(l => l.Contains(config, StringComparison.Ordinal));
+                if (index < 0 && DataType == PkTypes.GUID)
+                {
+                    var legacyConfig = $"builder.Property(e => e.{PropertyName}).HasDefaultValue(\"newid()\");";
+                    index = lines.FindIndex(l => l.Contains(legacyConfig, StringComparison.Ordinal));
+                }
+
+                if (index < 0)
+                {
+                    return;
+                }
 
                 lines.RemoveAt(index);
 

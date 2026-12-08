@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -8,7 +8,7 @@ namespace Mma.Cli.Shared.Templates.AutoMapper
 {
     public static class Entity
     {
-        public static string Template = @"using $SolutionName.Common;
+        public static string Template = @"using Mma.Common;
 using $SolutionName.Core.Validations;
 
 using FluentValidation.Results;

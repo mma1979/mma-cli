@@ -55,6 +55,14 @@ public sealed class EfMigrationRunner : IEfMigrationRunner
         string migrationName,
         CancellationToken cancellationToken)
     {
+        if (!IdentifierValidator.IsValid(migrationName))
+        {
+            return new EfMigrationResult(
+                false,
+                string.Empty,
+                $"Invalid migration name '{migrationName}'. Must match ^[A-Za-z_][A-Za-z0-9_]*$.");
+        }
+
         var (projectsPath, efPath, apiPath) = ResolveMigrationPaths(solutionPath, solutionName);
 
         if (!Directory.Exists(efPath) || !Directory.Exists(apiPath))

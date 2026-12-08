@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -10,7 +10,7 @@ namespace Mma.Cli.Shared.Templates.AutoMapper
     {
         public static string Template = @"using System;
 using System.Collections.Generic;
-using $SolutionName.Core.Database.Identity;
+using Mma.Core.Database.Identity;
 
 namespace $SolutionName.Core.Database.Tables
 {

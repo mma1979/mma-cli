@@ -88,6 +88,10 @@ internal static class UiLauncher
         {
             TryOpenBrowser(launchUrl);
         }
+        else
+        {
+            Output.Warning($"Open this URL in your browser to sign in (do not share): {launchUrl}");
+        }
 
         try
         {

@@ -1,10 +1,10 @@
-﻿namespace Mma.Cli.Shared.Templates.Mappster
+namespace Mma.Cli.Shared.Templates.Mappster
 {
     public static class ReadModel
     {
         public static string Template = @"using System;
 using System.Collections.Generic;
-using $SolutionName.Core.Database.Identity;
+using Mma.Core.Database.Identity;
 
 namespace $SolutionName.Core.Database.Tables
 {

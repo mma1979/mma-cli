@@ -81,8 +81,16 @@ namespace Mma.Cli.Shared.Builders
                     : Mappers.AutoMapper;
             }
 
+            if (args.Length < 3)
+            {
+                throw new Mma.Cli.Shared.Exceptions.MmaCliException(
+                    "invalid_arguments",
+                    "Not enough arguments. Use `mma -h` to get help.",
+                    exitCode: 2);
+            }
+
             builder.ComponentType = args[1];
-            builder.ComponentName = args[2];
+            builder.ComponentName = IdentifierValidator.EnsureValid(args[2], nameof(ComponentName));
             builder.PkType = args.Length > 3 && !args[3].StartsWith("--", StringComparison.Ordinal) ? args[3] : PkTypes.GUID;
             builder.Mapper = mapper;
             builder.CodeGenOptions = EntityCodeGenOptions.FromArgs(args);
@@ -170,8 +178,28 @@ namespace Mma.Cli.Shared.Builders
 
             void InsertAutoMapperConfig(List<string> ls)
             {
-                var last = ls.Last(l => l.EndsWith(";"));
-                var idx = ls.IndexOf(last);
+                var idx = ls.FindLastIndex(l => l.Contains("CreateMap<", StringComparison.Ordinal));
+                if (idx < 0)
+                {
+                    idx = ls.FindIndex(l => l.Contains("// Example:", StringComparison.Ordinal));
+                }
+                if (idx < 0)
+                {
+                    var ctorIdx = ls.FindIndex(l => l.Contains("public MappingProfile()", StringComparison.Ordinal));
+                    if (ctorIdx >= 0)
+                    {
+                        idx = ls.FindIndex(ctorIdx, l => l.Contains('{'));
+                    }
+                }
+                if (idx < 0)
+                {
+                    idx = ls.FindLastIndex(l => l.TrimEnd().EndsWith(';'));
+                }
+                if (idx < 0)
+                {
+                    throw new InvalidOperationException($"Could not find insertion point in '{path}'.");
+                }
+
                 ls.Insert(idx + 1,
                     Templates.AutoMapper.Config.Template
                         .Replace("$EntityName", ComponentName));
@@ -280,8 +308,21 @@ namespace Mma.Cli.Shared.Builders
 
             void InsertDbSetEntry(List<string> ls, string setName)
             {
-                var last = ls.Last(l => l.Contains("public virtual DbSet<"));
-                var idx = ls.IndexOf(last);
+                var idx = ls.FindLastIndex(l => l.Contains("public virtual DbSet<", StringComparison.Ordinal));
+                if (idx < 0)
+                {
+                    idx = ls.FindIndex(l => l.Contains("// Add your domain DbSets here", StringComparison.Ordinal));
+                }
+                if (idx < 0)
+                {
+                    var onModelIdx = ls.FindIndex(l => l.Contains("OnModelCreating", StringComparison.Ordinal));
+                    idx = onModelIdx > 0 ? onModelIdx - 1 : -1;
+                }
+                if (idx < 0)
+                {
+                    throw new InvalidOperationException($"Could not find DbSet insertion point in '{path}'.");
+                }
+
                 ls.Insert(idx + 1,
                     Templates.DbSetEntry.Template
                         .Replace("$EntityName", ComponentName)
@@ -290,8 +331,20 @@ namespace Mma.Cli.Shared.Builders
 
             void InsertConfigEntry(List<string> ls)
             {
-                var last = ls.Last(l => l.Contains("modelBuilder.ApplyConfiguration(new"));
-                var idx = ls.IndexOf(last);
+                var idx = ls.FindLastIndex(l => l.Contains("modelBuilder.ApplyConfiguration(new", StringComparison.Ordinal));
+                if (idx < 0)
+                {
+                    idx = ls.FindIndex(l => l.Contains("// Apply your domain entity configurations here", StringComparison.Ordinal));
+                }
+                if (idx < 0)
+                {
+                    idx = ls.FindIndex(l => l.Contains("base.OnModelCreating(modelBuilder);", StringComparison.Ordinal));
+                }
+                if (idx < 0)
+                {
+                    throw new InvalidOperationException($"Could not find ApplyConfiguration insertion point in '{path}'.");
+                }
+
                 ls.Insert(idx + 1,
                     ConfigEntry.Template
                         .Replace("$EntityName", ComponentName));
