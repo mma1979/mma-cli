@@ -2,12 +2,6 @@
 using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace Mma.Cli.Shared.Builders
 {
     public class RelationsBuilder
@@ -28,7 +22,7 @@ namespace Mma.Cli.Shared.Builders
         public RelationsBuilder(string solutionPath)
         {
             SolutionPath = solutionPath;
-        }  
+        }
 
         public static RelationsBuilder New(string[] args)
         {
@@ -514,7 +508,7 @@ namespace Mma.Cli.Shared.Builders
             return this;
         }
 
-      
+
 
         private string BuildProperty(bool isPrivateSet, bool isVirtual, string type, string name)
         {
@@ -524,6 +518,6 @@ namespace Mma.Cli.Shared.Builders
             return $"public {virtualized} {type}? {name} {{get; {modifier}set;}}";
         }
 
-       
+
     }
 }

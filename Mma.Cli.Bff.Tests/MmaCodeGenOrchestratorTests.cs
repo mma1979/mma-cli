@@ -1,6 +1,3 @@
-using System.Net;
-using System.Net.Http.Json;
-
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -10,6 +7,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Mma.Cli.Bff.CodeGen;
 using Mma.Cli.Bff.Projects;
 using Mma.Cli.Shared.Solutions;
+
+using System.Net;
+using System.Net.Http.Json;
 
 using Xunit;
 

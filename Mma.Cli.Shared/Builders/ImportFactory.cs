@@ -1,15 +1,13 @@
 ﻿using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
 using Mma.Cli.Shared.Models;
+
 using Newtonsoft.Json;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
+using RestSharp;
+
 using System.Net;
 using System.Text;
-using System.Threading.Tasks;
-using RestSharp;
 
 namespace Mma.Cli.Shared.Builders
 {

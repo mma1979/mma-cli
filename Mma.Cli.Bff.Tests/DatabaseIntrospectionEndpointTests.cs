@@ -1,11 +1,13 @@
-using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
 using Xunit;
 
 public sealed class DatabaseIntrospectionEndpointTests
@@ -14,8 +16,11 @@ public sealed class DatabaseIntrospectionEndpointTests
 
     private static readonly IntrospectionRequest ValidRequest = new()
     {
-        Engine = "postgresql", Host = "db.example.test", Port = 5432,
-        Database = "appdb", Username = "reader"
+        Engine = "postgresql",
+        Host = "db.example.test",
+        Port = 5432,
+        Database = "appdb",
+        Username = "reader"
     };
 
     private static HttpClient CreateOriginClient(WebApplicationFactory<Program> factory, string? origin = DefaultOrigin)

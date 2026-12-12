@@ -1,39 +1,39 @@
-using System.Text;
-
 using Mma.Cli.Shared.Builders;
+
+using System.Text;
 
 namespace Mma.Cli.Shared.Templates.AutoMapper
 {
-	public static class Controller
-	{
-		public static string Template => Render(EntityCodeGenOptions.Default);
+    public static class Controller
+    {
+        public static string Template => Render(EntityCodeGenOptions.Default);
 
-		public static string Render(EntityCodeGenOptions options)
-		{
-			var sb = new StringBuilder();
-			sb.Append(Header);
-			if (options.GetAll && options.Select)
-			{
-				sb.Append(GetAllAndSelectAction);
-			}
-			else if (options.GetAll)
-			{
-				sb.Append(GetAllOnlyAction);
-			}
-			else if (options.Select)
-			{
-				sb.Append(SelectOnlyAction);
-			}
+        public static string Render(EntityCodeGenOptions options)
+        {
+            var sb = new StringBuilder();
+            sb.Append(Header);
+            if (options.GetAll && options.Select)
+            {
+                sb.Append(GetAllAndSelectAction);
+            }
+            else if (options.GetAll)
+            {
+                sb.Append(GetAllOnlyAction);
+            }
+            else if (options.Select)
+            {
+                sb.Append(SelectOnlyAction);
+            }
 
-			if (options.Find) sb.Append(GetOneAction);
-			if (options.Add) sb.Append(PostAction);
-			if (options.Update) sb.Append(PutAction);
-			if (options.Delete) sb.Append(DeleteAction);
-			sb.Append(Footer);
-			return sb.ToString();
-		}
+            if (options.Find) sb.Append(GetOneAction);
+            if (options.Add) sb.Append(PostAction);
+            if (options.Update) sb.Append(PutAction);
+            if (options.Delete) sb.Append(DeleteAction);
+            sb.Append(Footer);
+            return sb.ToString();
+        }
 
-		private const string Header = @"using $SolutionName.AppApi.Controllers.v1;
+        private const string Header = @"using $SolutionName.AppApi.Controllers.v1;
 using Mma.AspNetCore.Controllers.v1;
 using Mma.Common;
 using Mma.AspNetCore.Services;
@@ -76,7 +76,7 @@ namespace $SolutionName.AppApi.Controllers.v1
 		}
 ";
 
-		private const string GetAllAndSelectAction = @"
+        private const string GetAllAndSelectAction = @"
 
 		[HttpGet]
 		[RequiredPermission(""Read"")]
@@ -129,7 +129,7 @@ namespace $SolutionName.AppApi.Controllers.v1
 		}
 ";
 
-		private const string GetAllOnlyAction = @"
+        private const string GetAllOnlyAction = @"
 
 		[HttpGet]
 		[RequiredPermission(""Read"")]
@@ -172,7 +172,7 @@ namespace $SolutionName.AppApi.Controllers.v1
 		}
 ";
 
-		private const string SelectOnlyAction = @"
+        private const string SelectOnlyAction = @"
 
 		[HttpGet]
 		[RequiredPermission(""Read"")]
@@ -215,7 +215,7 @@ namespace $SolutionName.AppApi.Controllers.v1
 		}
 ";
 
-		private const string GetOneAction = @"
+        private const string GetOneAction = @"
 		[HttpGet(""{id}"")]
 		[RequiredPermission(""Read"")]
 		public async Task<IActionResult> GetOne($PK id, CancellationToken cancellationToken)
@@ -257,7 +257,7 @@ namespace $SolutionName.AppApi.Controllers.v1
 		}
 ";
 
-		private const string PostAction = @"
+        private const string PostAction = @"
 		[HttpPost]
 		[RequiredPermission(""Create"")]
 		public async Task<IActionResult> Post$EntityName([FromBody] $EntityNameModifyModel model, CancellationToken cancellationToken)
@@ -299,7 +299,7 @@ namespace $SolutionName.AppApi.Controllers.v1
 		}
 ";
 
-		private const string PutAction = @"
+        private const string PutAction = @"
 		[HttpPut(""{id}"")]
 		[RequiredPermission(""Update"")]
 		public async Task<IActionResult> Put$EntityName($PK id, [FromBody] $EntityNameModifyModel model, CancellationToken cancellationToken)
@@ -350,7 +350,7 @@ namespace $SolutionName.AppApi.Controllers.v1
 		}
 ";
 
-		private const string DeleteAction = @"
+        private const string DeleteAction = @"
 		[HttpDelete(""{id}"")]
 		[RequiredPermission(""Delete"")]
 		public async Task<IActionResult> Delete$EntityName($PK id, CancellationToken cancellationToken)
@@ -392,9 +392,9 @@ namespace $SolutionName.AppApi.Controllers.v1
 		}
 ";
 
-		private const string Footer = @"
+        private const string Footer = @"
 	}
 
 }";
-	}
+    }
 }

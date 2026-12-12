@@ -1,8 +1,8 @@
 namespace Mma.Cli.Shared.Templates
 {
-	public static class EntityConfig
-	{
-		public const string Template = @"using Microsoft.EntityFrameworkCore;
+    public static class EntityConfig
+    {
+        public const string Template = @"using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 using Mma.Core.Database.Identity;
@@ -52,5 +52,5 @@ namespace $SolutionName.EntityFramework.EntityConfigurations
 		}
 	}
 }";
-	}
+    }
 }

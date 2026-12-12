@@ -1,6 +1,6 @@
-using System.Text;
-
 using Mma.Cli.Shared.Builders;
+
+using System.Text;
 
 namespace Mma.Cli.Shared.Templates.Mappster
 {
@@ -22,24 +22,18 @@ namespace Mma.Cli.Shared.Templates.Mappster
             return sb.ToString();
         }
 
-        private const string Header = @"using $SolutionName.Core.Database.Tables;
-using Mma.Core.Models;
-using $SolutionName.EntityFramework;
-using ApplicationDbContext = $SolutionName.EntityFramework.ApplicationDbContext;
-using Mma.Caching;
-using Mma.Core.Consts;
+        private const string Header = @"using Mapster;
 
-using Mapster;
+using $SolutionName.Core.Database.Tables;
+
+using Mma.Core.Models;
+using Mma.Core.Consts;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Linq.Dynamic.Core;
 using System.Linq.Expressions;
-using System.Threading.Tasks;
 
 namespace $SolutionName.Services
 {

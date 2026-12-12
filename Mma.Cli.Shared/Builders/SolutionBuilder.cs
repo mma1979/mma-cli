@@ -1,11 +1,11 @@
-﻿using System.Text;
-
-using Mma.Cli.Shared.Consts;
+﻿using Mma.Cli.Shared.Consts;
 using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
 using Mma.Cli.Shared.Solutions;
 
 using Newtonsoft.Json;
+
+using System.Text;
 
 namespace Mma.Cli.Shared.Builders
 {

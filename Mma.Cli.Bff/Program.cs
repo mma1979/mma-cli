@@ -1,7 +1,3 @@
-using System.Diagnostics;
-using System.Reflection;
-using System.Text.Json.Serialization;
-
 using Microsoft.EntityFrameworkCore;
 
 using Mma.Cli.Bff.CodeGen;
@@ -10,6 +6,10 @@ using Mma.Cli.Bff.Projects;
 using Mma.Cli.Bff.Security;
 using Mma.Cli.Shared.Data;
 using Mma.Cli.Shared.Solutions;
+
+using System.Diagnostics;
+using System.Reflection;
+using System.Text.Json.Serialization;
 
 var currentDirectory = Directory.GetCurrentDirectory();
 var webRootCandidates = new[]

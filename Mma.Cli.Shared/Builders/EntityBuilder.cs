@@ -4,14 +4,6 @@ using Mma.Cli.Shared.Templates;
 using Mma.Cli.Shared.Templates.AutoMapper;
 using Mma.Cli.Shared.Templates.Mappster;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Resources;
-using System.Runtime.CompilerServices;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace Mma.Cli.Shared.Builders
 {
     public class EntityBuilder
@@ -149,7 +141,7 @@ namespace Mma.Cli.Shared.Builders
             BuildReadModel();
             if (Mapper == Mappers.AutoMapper)
             {
-                
+
                 BuildAutoMapperProfile();
             }
 
@@ -275,7 +267,7 @@ namespace Mma.Cli.Shared.Builders
 
             using StreamWriter writer = new(path);
             writer.Write(
-                (Mapper is Mappers.Mapster? MappsterEntityConfig.Template : EntityConfig.Template)
+                (Mapper is Mappers.Mapster ? MappsterEntityConfig.Template : EntityConfig.Template)
                     .Replace("$SolutionName", SolutionName)
                     .Replace("$EntityName", ComponentName)
                     .Replace("$EntitySetName", entitySetName)
@@ -285,7 +277,7 @@ namespace Mma.Cli.Shared.Builders
 
             return this;
         }
-               
+
 
         public EntityBuilder DbContextMapping()
         {

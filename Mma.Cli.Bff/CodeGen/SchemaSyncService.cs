@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using Microsoft.EntityFrameworkCore;
 
 using Mma.Cli.Bff.Projects;
@@ -7,6 +5,8 @@ using Mma.Cli.Shared.Builders;
 using Mma.Cli.Shared.Data;
 using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Models;
+
+using System.Text.Json;
 
 namespace Mma.Cli.Bff.CodeGen;
 

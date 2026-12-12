@@ -1,5 +1,6 @@
-using System.Net.Sockets;
 using Npgsql;
+
+using System.Net.Sockets;
 
 public sealed record PostgreSqlTableRow(
     string TableSchema,

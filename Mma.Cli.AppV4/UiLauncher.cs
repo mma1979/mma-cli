@@ -1,3 +1,8 @@
+using CliWrap;
+
+using Mma.Cli.Shared.Exceptions;
+using Mma.Cli.Shared.Helpers;
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -9,11 +14,6 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
-
-using CliWrap;
-
-using Mma.Cli.Shared.Exceptions;
-using Mma.Cli.Shared.Helpers;
 
 namespace Mma.Cli.AppV4;
 

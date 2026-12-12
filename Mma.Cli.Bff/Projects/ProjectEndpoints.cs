@@ -1,7 +1,7 @@
-using System.Diagnostics;
-
 using Mma.Cli.Bff.CodeGen;
 using Mma.Cli.Shared.Exceptions;
+
+using System.Diagnostics;
 
 namespace Mma.Cli.Bff.Projects;
 

@@ -1,6 +1,7 @@
 using Mma.Cli.Shared.Builders;
 using Mma.Cli.Shared.Consts;
 using Mma.Cli.Shared.Helpers;
+
 using Xunit;
 
 namespace Mma.Cli.Shared.Tests;

@@ -1,8 +1,8 @@
-using System.Text;
-
 using CliWrap;
 
 using Mma.Cli.Shared.Helpers;
+
+using System.Text;
 
 namespace Mma.Cli.Bff.CodeGen;
 

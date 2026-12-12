@@ -1,8 +1,9 @@
+using MySqlConnector;
+
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
-using MySqlConnector;
 
 public sealed record MySqlTableRow(
     string TableName,

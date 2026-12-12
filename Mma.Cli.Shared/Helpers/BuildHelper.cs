@@ -1,12 +1,7 @@
 ﻿using Mma.Cli.Shared.Consts;
 using Mma.Cli.Shared.Exceptions;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Mma.Cli.Shared.Helpers
 {

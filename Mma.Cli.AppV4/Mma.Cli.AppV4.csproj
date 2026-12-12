@@ -6,12 +6,12 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>mma</ToolCommandName>
     <PackageOutputPath>./nupkg</PackageOutputPath>
-    <FileVersion>10.1.1</FileVersion>
+    <FileVersion>10.1.2</FileVersion>
     <RootNamespace>$(MSBuildProjectName.Replace(" ", "_"))</RootNamespace>
     <AssemblyName>mma-cli</AssemblyName>
-    <AssemblyVersion>10.1.1</AssemblyVersion>
-    <Version>10.1.1</Version>
-    <PackageVersion>10.1.1</PackageVersion>
+    <AssemblyVersion>10.1.2</AssemblyVersion>
+    <Version>10.1.2</Version>
+    <PackageVersion>10.1.2</PackageVersion>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
     <PackageIcon>mma3.png</PackageIcon>
@@ -19,7 +19,8 @@
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CliWrap" Version="3.10.5" />
+    <PackageReference Include="CliWrap" Version="3.12.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="10.0.16" />
     <PackageReference Include="Sharprompt" Version="3.2.0" />
   </ItemGroup>
   <ItemGroup>

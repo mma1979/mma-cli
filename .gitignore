@@ -371,6 +371,4 @@ Mma.Cli.Web/node_modules/
 Mma.Cli.Web/dist/
 Mma.Cli.AppV4/UI/
 
-**/output/
-
-/outputs/20261208T153100Z_09d229d8_v1
+outputs/

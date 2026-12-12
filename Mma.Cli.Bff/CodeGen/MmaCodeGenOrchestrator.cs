@@ -5,7 +5,6 @@ using Mma.Cli.Shared.Consts;
 using Mma.Cli.Shared.Data;
 using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
-using Mma.Cli.Shared.Models;
 
 namespace Mma.Cli.Bff.CodeGen;
 

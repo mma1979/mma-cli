@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 using Microsoft.EntityFrameworkCore;
 
 using Mma.Cli.Bff.CodeGen;
@@ -12,6 +10,8 @@ using Mma.Cli.Shared.Models;
 using Mma.Cli.Shared.Solutions;
 
 using Newtonsoft.Json;
+
+using System.Text.RegularExpressions;
 
 namespace Mma.Cli.Bff.Projects;
 

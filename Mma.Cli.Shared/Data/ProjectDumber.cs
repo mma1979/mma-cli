@@ -4,12 +4,6 @@ using Mma.Cli.Shared.Models;
 
 using Newtonsoft.Json;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace Mma.Cli.Shared.Data
 {
     public static class ProjectDumber

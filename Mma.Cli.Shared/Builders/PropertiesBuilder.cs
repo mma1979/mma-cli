@@ -2,12 +2,6 @@
 using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace Mma.Cli.Shared.Builders
 {
     public class PropertiesBuilder
@@ -398,7 +392,7 @@ namespace Mma.Cli.Shared.Builders
             return this;
         }
 
-       
+
         private string BuildProperty(bool isPrivateSet, bool includeDefaultInitializer = true)
         {
             var modifier = isPrivateSet ? "private " : "";
@@ -412,6 +406,6 @@ namespace Mma.Cli.Shared.Builders
             return $"public {DataType}{nullable} {PropertyName} {{get; {modifier}set;}}{initializer}";
         }
 
-        
+
     }
 }
