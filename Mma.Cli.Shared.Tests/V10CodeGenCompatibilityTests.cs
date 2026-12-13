@@ -114,8 +114,8 @@ public sealed class V10CodeGenCompatibilityTests : IDisposable
         Assert.Contains("CreateMap<Invoice", mappingProfile);
 
         var service = File.ReadAllText(Path.Combine(slnDir, "Acme.Orders.Services", "InvoiceService.cs"));
-        Assert.Contains("using Mma.Caching;", service);
-        Assert.Contains("using ApplicationDbContext = Acme.Orders.EntityFramework.ApplicationDbContext;", service);
+        Assert.Contains("using Mma.Core.Models;", service);
+        Assert.Contains("using Mma.Core.Consts;", service);
         Assert.DoesNotContain(".Services.Chache", service);
 
         var servicesDi = File.ReadAllText(Path.Combine(slnDir, "Acme.Orders.Services", "ServicesDI.cs"));
