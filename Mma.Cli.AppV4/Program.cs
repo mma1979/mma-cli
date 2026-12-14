@@ -200,7 +200,7 @@ public class Program
     private static async Task<int> HandleInteractiveModeAsync()
     {
         var command = Prompt.Select("Select your command",
-            new[] { Commands.NEW, Commands.GENERATE, Commands.UI, Commands.WATCH },
+            new[] { Commands.NEW, Commands.GENERATE, Commands.UI },
             defaultValue: Commands.NEW);
 
         return command switch
@@ -208,7 +208,6 @@ public class Program
             Commands.NEW => await HandleInteractiveNewAsync(),
             Commands.GENERATE => HandleInteractiveGenerate(),
             Commands.UI => await HandleUICommand(["ui"]),
-            Commands.WATCH => HandleWatch(),
             _ => HandleInvalidCommand()
         };
     }
@@ -317,12 +316,6 @@ public class Program
         Output.Success("Relation has been generated");
         LogEquivalentCommand("relation", parentEntityName, childEntityName, foreignKeyName, fkType, performRemove);
         return 0;
-    }
-
-    private static int HandleWatch()
-    {
-        Output.Error("Watch command is not yet implemented");
-        return -1;
     }
 
     // Helper methods for building command arguments
