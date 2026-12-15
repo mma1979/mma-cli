@@ -1,9 +1,0 @@
-docs(review): add v10 ecosystem audit and enhancement roadmap
-
-Document read-only architecture, correctness, security, .NET 10
-modernization, test coverage, and documentation review across
-my-packages (10.0.0), mma-cli-templates (10.0.0), and mma-cli (10.0.1),
-including 52 prioritized findings and a 3-phase enhancement roadmap.
-
-Conversation-Id: 13808b8c
-Output-Version: v1

@@ -2,9 +2,9 @@ name: CI — Build, Test, and Audit MMA CLI
 
 on:
   pull_request:
-    branches: [ main, mma-cli-10 ]
+    branches: [ main, mma-cli-10, v11 ]
   push:
-    branches: [ main, mma-cli-10 ]
+    branches: [ main, mma-cli-10, v11 ]
   workflow_dispatch:
 
 permissions:
