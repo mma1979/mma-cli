@@ -21,7 +21,7 @@ public sealed class MmaMcpServer
 
     public MmaMcpServer(
         string? defaultSolutionPath = null,
-        string serverVersion = "11.0.0",
+        string serverVersion = "11.1.0",
         bool noLocalDb = false,
         Func<JsonElement, bool, CancellationToken, Task<object>>? introspectHandler = null)
     {
