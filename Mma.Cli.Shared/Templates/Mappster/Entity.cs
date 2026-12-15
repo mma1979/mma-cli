@@ -1,14 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace Mma.Cli.Shared.Templates.Mappster
 {
     public static class Entity
     {
-        public static string Template = @"using $SolutionName.Common;
+        public static string Template = @"using Mma.Common;
 using $SolutionName.Core.Validations;
 
 using FluentValidation.Results;
@@ -23,15 +17,12 @@ using System.Linq;
 
 namespace $SolutionName.Core.Database.Tables
 {
-    [AdaptTo(""[name]ReadModel"")]
-    [AdaptTo(""[name]ModifyModel"")]
-    [GenerateMapper]
-    public class $EntityName : BaseEntity<$PK>
+    public partial class $EntityName : BaseEntity<$PK>
     {
         
 
 
-        $EntityNameValidator _Validator;
+        $EntityNameValidator? _Validator;
         private $EntityNameValidator Validator
         {
             get

@@ -1,26 +1,30 @@
-﻿using Mma.Cli.Shared.Consts;
+using Mma.Cli.Shared.Consts;
+using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
-
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using Mma.Cli.Shared.IO;
+using Mma.Cli.Shared.Roslyn;
 
 namespace Mma.Cli.Shared.Builders
 {
     public class PropertiesBuilder
     {
         public string SolutionPath { get; private set; }
-        public string SolutionName { get; private set; }
-        public string ProjectsPath { get; private set; }
-        public string Mapper { get; private set; }
+        public string SolutionName { get; private set; } = string.Empty;
+        public string ProjectsPath { get; private set; } = string.Empty;
+        public string Mapper { get; private set; } = string.Empty;
 
-        public string EntityName { get; set; }
-        public string PropertyName { get; set; }
-        public string DataType { get; set; }
+        public string EntityName { get; set; } = string.Empty;
+        public string PropertyName { get; set; } = string.Empty;
+        public string DataType { get; set; } = string.Empty;
         public bool Nullable { get; set; }
         public bool RemoveFlag { get; set; }
+        public ICodeGenFileWriter FileWriter { get; private set; } = new DiskCodeGenFileWriter();
+
+        public PropertiesBuilder WithFileWriter(ICodeGenFileWriter writer)
+        {
+            FileWriter = writer ?? new DiskCodeGenFileWriter();
+            return this;
+        }
 
         public PropertiesBuilder()
         {
@@ -37,16 +41,17 @@ namespace Mma.Cli.Shared.Builders
 
             if (args.Length < 6)
             {
-                Output.Error("Not enough arguments use mma -h to get help");
-                Environment.Exit(-1);
-                return null;
+                throw new MmaCliException(
+                    "invalid_arguments",
+                    "Not enough arguments. Use `mma -h` to get help.",
+                    exitCode: 2);
             }
 
             var builder = new PropertiesBuilder
             {
                 Mapper = mapper,
-                EntityName = args[2],
-                PropertyName = args[3],
+                EntityName = IdentifierValidator.EnsureValid(args[2], nameof(EntityName)),
+                PropertyName = IdentifierValidator.EnsureValid(args[3], nameof(PropertyName)),
                 DataType = args[4],
                 Nullable = args[5].ToLower() == "true",
                 RemoveFlag = args.Contains(Flags.RemoveFlag),
@@ -63,16 +68,17 @@ namespace Mma.Cli.Shared.Builders
 
             if (args.Length < 6)
             {
-                Output.Error("Not enough arguments use mma -h to get help");
-                Environment.Exit(-1);
-                return null;
+                throw new MmaCliException(
+                    "invalid_arguments",
+                    "Not enough arguments. Use `mma -h` to get help.",
+                    exitCode: 2);
             }
 
             var builder = new PropertiesBuilder(solutionPath)
             {
                 Mapper = mapper,
-                EntityName = args[2],
-                PropertyName = args[3],
+                EntityName = IdentifierValidator.EnsureValid(args[2], nameof(EntityName)),
+                PropertyName = IdentifierValidator.EnsureValid(args[3], nameof(PropertyName)),
                 DataType = args[4],
                 Nullable = args[5].ToLower() == "true",
                 RemoveFlag = args.Contains(Flags.RemoveFlag),
@@ -90,70 +96,66 @@ namespace Mma.Cli.Shared.Builders
 
             void UpdateModifyModel()
             {
-                var modelFilePath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Models", $"{EntityName}ModifyModel.cs");
+                var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ModifyModel");
 
-                var lines = File.ReadAllLines(modelFilePath).ToList();
-                var index = lines.IndexOf(lines[^2]);
+                var lines = FileWriter.ReadAllLines(modelFilePath).ToList();
+                var index = Math.Max(0, lines.Count - 2);
 
                 lines.Insert(index, property);
 
-                using StreamWriter writer = new(modelFilePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(modelFilePath, string.Join('\n', lines));
             }
 
             void UpdateReadModel()
             {
 
-                var modelFilePath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Models", $"{EntityName}ReadModel.cs");
+                var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ReadModel");
 
-                var lines = File.ReadAllLines(modelFilePath).ToList();
-                var index = lines.IndexOf(lines[^2]);
+                var lines = FileWriter.ReadAllLines(modelFilePath).ToList();
+                var index = Math.Max(0, lines.Count - 2);
 
                 lines.Insert(index, property);
 
-                using StreamWriter writer = new(modelFilePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(modelFilePath, string.Join('\n', lines));
             }
 
             void RemoveFromModifiyModel()
             {
-                var modelFilePath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Models", $"{EntityName}ModifyModel.cs");
+                var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ModifyModel");
 
-                var lines = File.ReadAllLines(modelFilePath).ToList();
-                var line = lines.FirstOrDefault(l => l.Contains(property));
-                var index = lines.IndexOf(line);
+                var lines = FileWriter.ReadAllLines(modelFilePath).ToList();
+                var legacyProperty = BuildProperty(false, includeDefaultInitializer: false);
+                var line = lines.FirstOrDefault(l => l.Contains(property))
+                    ?? lines.FirstOrDefault(l => l.Contains(legacyProperty));
+                var index = line is null ? -1 : lines.IndexOf(line);
+                if (index < 0)
+                {
+                    return;
+                }
 
                 lines.RemoveAt(index);
 
-                using StreamWriter writer = new(modelFilePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(modelFilePath, string.Join('\n', lines));
             }
 
             void RemoveFromReadModel()
             {
 
-                var readDtoFilePath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Models", $"{EntityName}ReadModel.cs");
+                var readDtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ReadModel");
 
-                var lines = File.ReadAllLines(readDtoFilePath).ToList();
-                var line = lines.FirstOrDefault(l => l.Contains(property));
-                var index = lines.IndexOf(line);
+                var lines = FileWriter.ReadAllLines(readDtoFilePath).ToList();
+                var legacyProperty = BuildProperty(false, includeDefaultInitializer: false);
+                var line = lines.FirstOrDefault(l => l.Contains(property))
+                    ?? lines.FirstOrDefault(l => l.Contains(legacyProperty));
+                var index = line is null ? -1 : lines.IndexOf(line);
+                if (index < 0)
+                {
+                    return;
+                }
 
                 lines.RemoveAt(index);
 
-                using StreamWriter writer = new(readDtoFilePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(readDtoFilePath, string.Join('\n', lines));
             }
 
             if (RemoveFlag)
@@ -174,166 +176,84 @@ namespace Mma.Cli.Shared.Builders
         public PropertiesBuilder UpdateEntity()
         {
             var property = BuildProperty(true);
-            var filePath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Database", "Tables", $"{EntityName}.cs");
+            var generatedPath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Database", "Tables", $"{EntityName}.g.cs");
+            var legacyPath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Database", "Tables", $"{EntityName}.cs");
+            var filePath = FileWriter.FileExists(generatedPath) ? generatedPath : legacyPath;
 
-            var assignation = $"{PropertyName} = dto.{PropertyName};";
-
-            void UpdateProps()
-            {
-                var lines = File.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains($"{EntityName}Validator _Validator;"));
-                var index = lines.IndexOf(line) - 1;
-
-                lines.Insert(index, property);
-
-                using StreamWriter writer = new(filePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
-            }
-            void UpdatePublicConstractor()
-            {
-                var lines = File.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains($"public {EntityName}("));
-                var index = lines.IndexOf(line) + 10;
-
-                lines.Insert(index, assignation);
-
-                using StreamWriter writer = new(filePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
-            }
-            void UpdateFunction()
-            {
-                var lines = File.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains($"public {EntityName} Update("));
-                var index = lines.IndexOf(line) + 10;
-
-                lines.Insert(index, assignation);
-
-                using StreamWriter writer = new(filePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
-            }
-
-            void RemoveProps()
-            {
-                var lines = File.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains(property));
-                var index = lines.IndexOf(line);
-
-                lines.RemoveAt(index);
-
-                using StreamWriter writer = new(filePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
-            }
-            void RemovePublicConstractor()
-            {
-                var lines = File.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains(assignation));
-                var index = lines.IndexOf(line);
-
-                lines.RemoveAt(index);
-
-                using StreamWriter writer = new(filePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
-            }
-            void RemoveFunction()
-            {
-                var lines = File.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains(assignation));
-                var index = lines.IndexOf(line);
-
-                lines.RemoveAt(index);
-
-                using StreamWriter writer = new(filePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
-            }
-
-            if (RemoveFlag)
-            {
-                RemoveProps();
-                RemovePublicConstractor();
-                RemoveFunction();
-            }
-            else
-            {
-                UpdateProps();
-                UpdatePublicConstractor();
-                UpdateFunction();
-            }
+            var updated = EntitySyntaxEditor.EditEntityProperty(
+                FileWriter.ReadAllText(filePath),
+                EntityName,
+                property,
+                PropertyName,
+                updateCtorAndUpdateMethod: true,
+                remove: RemoveFlag);
+            FileWriter.WriteAllText(filePath, updated);
 
             return this;
         }
 
         public PropertiesBuilder UpdateEntityConfig()
         {
-
-            var path = Path.Combine(ProjectsPath, $"{SolutionName}.EntityFramework", "EntityConfigurations", $"{EntityName}Config.cs");
+            var generatedPath = Path.Combine(ProjectsPath, $"{SolutionName}.EntityFramework", "EntityConfigurations", $"{EntityName}Config.g.cs");
+            var legacyPath = Path.Combine(ProjectsPath, $"{SolutionName}.EntityFramework", "EntityConfigurations", $"{EntityName}Config.cs");
+            var path = FileWriter.FileExists(generatedPath) ? generatedPath : legacyPath;
 
             void UpdateConfig()
             {
-                var lines = File.ReadAllLines(path).ToList();
-                var line = lines.First(l => l.Contains("builder.HasIndex(e => e.IsDeleted);"));
-                var index = lines.IndexOf(line) + 2;
-
                 var config = DataType switch
                 {
                     PkTypes.STRING => $"builder.Property(e => e.{PropertyName}).HasMaxLength(255);",
                     PkTypes.DECIMAL => $"builder.Property(e => e.{PropertyName}).HasColumnType(\"decimal(9,3)\");",
                     PkTypes.DATE_TIME => $"builder.Property(e => e.{PropertyName}).HasColumnType(\"datetime\");",
-                    PkTypes.GUID => $"builder.Property(e => e.{PropertyName}).HasDefaultValue(\"newid()\");",
+                    PkTypes.GUID when !Nullable => $"builder.Property(e => e.{PropertyName}).HasDefaultValueSql(\"newid()\");",
                     _ => ""
-
                 };
+
+                if (string.IsNullOrWhiteSpace(config))
+                {
+                    return;
+                }
+
+                var lines = FileWriter.ReadAllLines(path).ToList();
+                var index = BuildHelper.FindEntityConfigInsertionIndex(lines);
 
                 lines.Insert(index, config);
 
-                using StreamWriter writer = new(path);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(path, string.Join('\n', lines));
             }
 
             void RemoveConfig()
             {
-                var lines = File.ReadAllLines(path).ToList();
-
                 var config = DataType switch
                 {
                     PkTypes.STRING => $"builder.Property(e => e.{PropertyName}).HasMaxLength(255);",
                     PkTypes.DECIMAL => $"builder.Property(e => e.{PropertyName}).HasColumnType(\"decimal(9,3)\");",
                     PkTypes.DATE_TIME => $"builder.Property(e => e.{PropertyName}).HasColumnType(\"datetime\");",
-                    PkTypes.GUID => $"builder.Property(e => e.{PropertyName}).HasDefaultValue(\"newid()\");",
+                    PkTypes.GUID => $"builder.Property(e => e.{PropertyName}).HasDefaultValueSql(\"newid()\");",
                     _ => ""
-
                 };
 
-                var line = lines.First(l => l.Contains(config));
-                var index = lines.IndexOf(line);
+                if (string.IsNullOrWhiteSpace(config))
+                {
+                    return;
+                }
+
+                var lines = FileWriter.ReadAllLines(path).ToList();
+                var index = lines.FindIndex(l => l.Contains(config, StringComparison.Ordinal));
+                if (index < 0 && DataType == PkTypes.GUID)
+                {
+                    var legacyConfig = $"builder.Property(e => e.{PropertyName}).HasDefaultValue(\"newid()\");";
+                    index = lines.FindIndex(l => l.Contains(legacyConfig, StringComparison.Ordinal));
+                }
+
+                if (index < 0)
+                {
+                    return;
+                }
 
                 lines.RemoveAt(index);
 
-                using StreamWriter writer = new(path);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(path, string.Join('\n', lines));
             }
 
             if (RemoveFlag)
@@ -344,15 +264,20 @@ namespace Mma.Cli.Shared.Builders
             return this;
         }
 
-       
-        private string BuildProperty(bool isPrivateSet)
+
+        private string BuildProperty(bool isPrivateSet, bool includeDefaultInitializer = true)
         {
             var modifier = isPrivateSet ? "private " : "";
             string nullable = Nullable ? "?" : "";
+            var initializer = includeDefaultInitializer
+                && !Nullable
+                && string.Equals(DataType, PkTypes.STRING, StringComparison.OrdinalIgnoreCase)
+                ? " = string.Empty;"
+                : "";
 
-            return $"public {DataType}{nullable} {PropertyName} {{get; {modifier}set;}}";
+            return $"public {DataType}{nullable} {PropertyName} {{get; {modifier}set;}}{initializer}";
         }
 
-        
+
     }
 }

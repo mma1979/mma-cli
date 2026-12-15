@@ -1,15 +1,9 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace Mma.Cli.Shared.Templates.AutoMapper
 {
     public static class ReadModel
     {
         public const string Template = @"using System;
-using $SolutionName.Core.Database.Identity;
+using Mma.Core.Database.Identity;
 
 namespace $SolutionName.Core.Database.Tables
 {

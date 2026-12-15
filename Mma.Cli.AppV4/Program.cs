@@ -1,96 +1,368 @@
-﻿using CliWrap;
+using Mma.Cli.AppV4;
 using Mma.Cli.Shared.Builders;
 using Mma.Cli.Shared.Consts;
+using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
+using Mma.Cli.Shared.IO;
+using Mma.Cli.Shared.Mcp;
+using Mma.Cli.Shared.Reporting;
+using Mma.Cli.Shared.Schema;
+using Mma.Cli.Shared.Solutions;
+
 using Sharprompt;
 
 using System;
-using System.Diagnostics;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 
-namespace Mma.Cli.AppV4
+public class Program
 {
-    public class Program
+    private static readonly string Version = Assembly.GetEntryAssembly()!
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "Unknown";
+
+    private static readonly CancellationTokenSource ShutdownCts = new();
+
+    static async Task<int> Main(string[] args)
     {
+        Console.CancelKeyPress += OnCancelKeyPress;
 
-        static async Task Main(string[] args)
+        var effectiveArgs = CliOutputContext.StripGlobalFlags(args, out var isJson, out var isDryRun);
+        var commandLabel = effectiveArgs.Length > 0 ? string.Join(' ', effectiveArgs.Take(2)) : "interactive";
+        using var jsonScope = isJson ? CliOutputContext.BeginJsonScope() : null;
+
+        try
         {
-            // AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
-            Console.CancelKeyPress += OnCancelKeyPress;
-
-            if (args.Length <= 0)
+            return effectiveArgs.Length > 0
+                ? await HandleCommandLineAsync(effectiveArgs, isJson, isDryRun)
+                : await HandleInteractiveModeAsync();
+        }
+        catch (OperationCanceledException) when (ShutdownCts.IsCancellationRequested)
+        {
+            return 0;
+        }
+        catch (MmaCliException ex)
+        {
+            if (isJson)
             {
-                await InteractiveSession();
+                Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                    Ok: false,
+                    Command: commandLabel,
+                    DryRun: isDryRun,
+                    SolutionPath: null,
+                    Mapper: null,
+                    Changes: [],
+                    Warnings: CliOutputContext.GetWarnings(),
+                    Error: new CliErrorRecord(ex.Code, ex.Message, CliOutputContext.ResolveErrorHint(ex.Code)))));
             }
             else
             {
-                await CommandLineSession(args);
+                Output.Error($"[{ex.Code}] {ex.Message}");
             }
-
-
+            return ex.ExitCode;
         }
-
-        private static void OnCancelKeyPress(object sender, ConsoleCancelEventArgs e)
+        catch (Exception ex)
         {
-
-            var dotnet = Process.GetProcessesByName("dotnet").ToList();
-            var mma = Process.GetProcessesByName("mma-cli").ToList();
-            if (dotnet.Any())
-                dotnet.ForEach(p => p.Kill());
-
-            if (mma.Any())
-                mma.ForEach(p => p.Kill());
-
-        }
-
-       
-        private static async Task CommandLineSession(string[] args)
-        {
-            switch (args[0])
+            if (isJson)
             {
-                case CommandsFlags.New:
-                case CommandsFlags.NewShortHand:
-                    SolutionBuilder.New(args)
-                        .CreateSolutionDirectory()
-                        .ExtractSolution()
-                        .RootRenameAndReplace()
-                        .RenameProjects()
-                        .RenameCsprojFiles()
-                        .ReplaceNamespaces()
-                        .CreateMmaFolder();
+                Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                    Ok: false,
+                    Command: commandLabel,
+                    DryRun: isDryRun,
+                    SolutionPath: null,
+                    Mapper: null,
+                    Changes: [],
+                    Warnings: CliOutputContext.GetWarnings(),
+                    Error: new CliErrorRecord("unhandled_error", ex.Message))));
+            }
+            else
+            {
+                Output.Error($"An error occurred: {ex.Message}");
+            }
+            return 1;
+        }
+        finally
+        {
+            Console.CancelKeyPress -= OnCancelKeyPress;
+        }
+    }
 
-                    Output.Success("Solution Created");
-                    Environment.Exit(0);
+    private static void OnCancelKeyPress(object? sender, ConsoleCancelEventArgs e)
+    {
+        if (!ShutdownCts.IsCancellationRequested)
+        {
+            e.Cancel = true;
+            ShutdownCts.Cancel();
+        }
+    }
 
-                    break;
+    private static async Task<int> HandleCommandLineAsync(string[] args, bool isJson, bool isDryRun)
+    {
+        var command = args[0].ToLowerInvariant();
 
-                case CommandsFlags.Generate:
-                case CommandsFlags.GenerateShortHand:
-                    HandleGenerate(args);
-                    break;
+        return command switch
+        {
+            CommandsFlags.New or CommandsFlags.NewShortHand => await HandleNewCommandAsync(args, isJson, isDryRun),
+            CommandsFlags.Generate or CommandsFlags.GenerateShortHand => HandleGenerateCommand(args, isJson, isDryRun),
+            CommandsFlags.UI => await HandleUICommand(args),
+            CommandsFlags.Import => HandleImportCommand(args, isJson),
+            CommandsFlags.Schema => HandleSchemaCommand(args, isJson),
+            CommandsFlags.Mcp => await HandleMcpCommandAsync(args),
+            CommandsFlags.Help or CommandsFlags.HelpShortHand => HandleHelpCommand(),
+            CommandsFlags.Version or CommandsFlags.VersionShortHand => HandleVersionCommand(isJson),
+            _ => HandleInvalidCommand(isJson)
+        };
+    }
 
-                case CommandsFlags.UI:
-                    await ExecuteUI();
-                    break;
+    private static async Task<int> HandleNewCommandAsync(string[] args, bool isJson, bool isDryRun)
+    {
+        var builder = SolutionBuilder.New(args);
+        if (!isDryRun)
+        {
+            var runner = new DotnetTemplateRunner();
+            builder.CreateSolutionDirectory();
+            await builder.ScaffoldFromTemplateAsync(runner, cancellationToken: ShutdownCts.Token);
+            builder.CreateMmaFolder();
+        }
 
-                case CommandsFlags.Import:
-                    ImportFactory.New(args)
-                        .Import();
-                    break;
+        if (isJson)
+        {
+            Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                Ok: true,
+                Command: "new",
+                DryRun: isDryRun,
+                SolutionPath: builder.SolutionPath,
+                Mapper: builder.Mapper,
+                Changes: [],
+                Warnings: CliOutputContext.GetWarnings())));
+        }
+        else
+        {
+            Output.Success(isDryRun ? $"[dry-run] Would create solution '{builder.SolutionName}' ({builder.Mapper}) at '{builder.SolutionPath}'." : "Solution Created");
+        }
+        return 0;
+    }
 
-                case CommandsFlags.Help:
-                case CommandsFlags.HelpShortHand:
-                    BuildHelper.Help(version);
-                    Environment.Exit(0);
-                    break;
+    private static int HandleGenerateCommand(string[] args, bool isJson, bool isDryRun)
+    {
+        if (args.Length < 2)
+        {
+            throw new MmaCliException("invalid_arguments", "Generate command requires a component type (entity|property|relation).", exitCode: 2);
+        }
 
-                case CommandsFlags.Version:
-                case CommandsFlags.VersionShortHand:
-                    Output.Success($"""
+        var component = args[1].ToLowerInvariant();
 
+        return component switch
+        {
+            ComponentFlags.Entity or ComponentFlags.EntityShortHand => HandleEntityGeneration(args, isJson, isDryRun),
+            ComponentFlags.Property or ComponentFlags.PropertyShortHand => HandlePropertyGeneration(args, isJson, isDryRun),
+            ComponentFlags.Relation or ComponentFlags.RelationShortHand => HandleRelationGeneration(args, isJson, isDryRun),
+            _ => HandleInvalidComponent(isJson)
+        };
+    }
+
+    private static int HandleEntityGeneration(string[] args, bool isJson, bool isDryRun)
+    {
+        ICodeGenFileWriter writer = isDryRun ? new DryRunCodeGenFileWriter() : new DiskCodeGenFileWriter();
+        var builder = EntityBuilder.New(args)
+            .WithFileWriter(writer)
+            .GenerateModels()
+            .GenerateValidator()
+            .GenerateEntity()
+            .GenerateEntityConfig()
+            .DbContextMapping()
+            .GenerateService()
+            .GenerateController();
+
+        EmitCodeGenResult("generate entity", isJson, isDryRun, builder.SolutionPath, builder.Mapper, writer.GetRecordedChanges(), "Entity files generated");
+        return 0;
+    }
+
+    private static int HandlePropertyGeneration(string[] args, bool isJson, bool isDryRun)
+    {
+        ICodeGenFileWriter writer = isDryRun ? new DryRunCodeGenFileWriter() : new DiskCodeGenFileWriter();
+        var builder = PropertiesBuilder.New(args, BuildHelper.DetectMapper())
+            .WithFileWriter(writer)
+            .UpdateEntityModels()
+            .UpdateEntity()
+            .UpdateEntityConfig();
+
+        EmitCodeGenResult("generate property", isJson, isDryRun, builder.SolutionPath, builder.Mapper, writer.GetRecordedChanges(), "Property has been generated");
+        return 0;
+    }
+
+    private static int HandleRelationGeneration(string[] args, bool isJson, bool isDryRun)
+    {
+        ICodeGenFileWriter writer = isDryRun ? new DryRunCodeGenFileWriter() : new DiskCodeGenFileWriter();
+        var builder = RelationsBuilder.New(args)
+            .WithFileWriter(writer)
+            .UpdateParentDtos()
+            .UpdateChildDtos()
+            .UpdateParentEntity()
+            .UpdateChildEntity()
+            .UpdateParentEntityConfig();
+
+        EmitCodeGenResult("generate relation", isJson, isDryRun, builder.SolutionPath, builder.Mapper, writer.GetRecordedChanges(), "Relation has been generated");
+        return 0;
+    }
+
+    private static void EmitCodeGenResult(
+        string command,
+        bool isJson,
+        bool isDryRun,
+        string solutionPath,
+        string mapper,
+        IReadOnlyList<FileChangeRecord> changes,
+        string successMessage)
+    {
+        if (isJson)
+        {
+            Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                Ok: true,
+                Command: command,
+                DryRun: isDryRun,
+                SolutionPath: solutionPath,
+                Mapper: mapper,
+                Changes: changes,
+                Warnings: CliOutputContext.GetWarnings())));
+            return;
+        }
+
+        if (isDryRun)
+        {
+            Output.Success($"[dry-run] {changes.Count} file(s) would be affected:");
+            foreach (var change in changes)
+            {
+                Output.Default($"  [{change.Action}] {change.Path}");
+            }
+            return;
+        }
+
+        Output.Success(successMessage);
+    }
+
+    private static int HandleImportCommand(string[] args, bool isJson)
+    {
+        var importer = ImportFactory.New(args).Import();
+        if (isJson)
+        {
+            Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                Ok: true,
+                Command: "import",
+                DryRun: false,
+                SolutionPath: importer.SolutionPath,
+                Mapper: null,
+                Changes: [],
+                Warnings: CliOutputContext.GetWarnings())));
+        }
+        return 0;
+    }
+
+    private static int HandleSchemaCommand(string[] args, bool isJson)
+    {
+        if (args.Length < 2 || !string.Equals(args[1], "validate", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new MmaCliException("invalid_arguments", "Usage: mma schema validate [--path <dir>] [--json]", exitCode: 2);
+        }
+
+        var targetDir = Directory.GetCurrentDirectory();
+        for (int i = 2; i < args.Length; i++)
+        {
+            if (string.Equals(args[i], "--path", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                targetDir = Path.GetFullPath(args[++i]);
+            }
+        }
+
+        var schemaPath = Path.Combine(targetDir, ".mma", "schema.json");
+        var result = SchemaValidator.ValidateFile(schemaPath);
+
+        if (isJson)
+        {
+            Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                Ok: result.IsValid,
+                Command: "schema validate",
+                DryRun: false,
+                SolutionPath: targetDir,
+                Mapper: null,
+                Changes: [],
+                Warnings: result.Issues.Where(i => i.Severity == "warning").Select(i => $"[{i.Code}] {i.Path}: {i.Message}").ToArray(),
+                Error: result.IsValid ? null : new CliErrorRecord("schema_validation_failed", $"Schema validation failed with {result.Issues.Count(i => i.Severity == "error")} error(s).", CliOutputContext.ResolveErrorHint("schema_validation_failed")),
+                Data: result)));
+            return result.IsValid ? 0 : 2;
+        }
+
+        if (result.IsValid)
+        {
+            Output.Success($"Schema valid ({result.TableCount} tables, {result.RelationCount} relations): {schemaPath}");
+            foreach (var warning in result.Issues.Where(i => i.Severity == "warning"))
+            {
+                Output.Warning($"[{warning.Code}] {warning.Path}: {warning.Message}");
+            }
+            return 0;
+        }
+
+        Output.Error($"Schema validation failed for '{schemaPath}':");
+        foreach (var issue in result.Issues)
+        {
+            if (issue.Severity == "warning") Output.Warning($"[{issue.Code}] {issue.Path}: {issue.Message}");
+            else Output.Error($"[{issue.Code}] {issue.Path}: {issue.Message}");
+        }
+        return 2;
+    }
+
+    private static async Task<int> HandleMcpCommandAsync(string[] args)
+    {
+        string? targetDir = null;
+        bool noLocalDb = false;
+
+        for (int i = 1; i < args.Length; i++)
+        {
+            if (string.Equals(args[i], "--path", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                targetDir = args[++i];
+            }
+            else if (string.Equals(args[i], "--no-local-db", StringComparison.OrdinalIgnoreCase))
+            {
+                noLocalDb = true;
+            }
+        }
+
+        var server = new MmaMcpServer(targetDir, Version.Split('+')[0], noLocalDb);
+        await server.RunAsync(Console.In, Console.Out, ShutdownCts.Token);
+        return 0;
+    }
+
+    private static Task<int> HandleUICommand(string[] args) =>
+        UiLauncher.RunAsync(args, ShutdownCts.Token);
+
+    private static int HandleHelpCommand()
+    {
+        BuildHelper.Help(Version);
+        return 0;
+    }
+
+    private static int HandleVersionCommand(bool isJson)
+    {
+        var cleanVersion = Version.Split('+')[0];
+        if (isJson)
+        {
+            Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                Ok: true,
+                Command: "version",
+                DryRun: false,
+                SolutionPath: null,
+                Mapper: null,
+                Changes: [],
+                Warnings: [],
+                Data: new { version = cleanVersion })));
+            return 0;
+        }
+
+        Output.Success($"""
 .___  ___. .___  ___.      ___      
 |   \/   | |   \/   |     /   \     
 |  \  /  | |  \  /  |    /  ^  \    
@@ -98,244 +370,181 @@ namespace Mma.Cli.AppV4
 |  |  |  | |  |  |  |  /  _____  \  
 |__|  |__| |__|  |__| /__/     \__\ 
 
-
-   mma {version.Split('+')[0]}
-
-
+   mma {cleanVersion}
 """);
-                    Environment.Exit(0);
-                    break;
+        return 0;
+    }
 
-                default:
-                    Output.Error("Invalid Command");
-                    BuildHelper.Help(version);
-                    Environment.Exit(0);
-                    break;
-            }
-        }
-
-
-        private static void HandleGenerate(string[] args)
+    private static int HandleInvalidCommand(bool isJson)
+    {
+        if (isJson)
         {
-            switch (args[1])
-            {
-                case ComponentFlags.Entity:
-                case ComponentFlags.EntityShortHand:
-                    EntityBuilder.New(args)
-                    .GenerateModels()
-                    .GenerateValidator()
-                    .GenerateEntity()
-                    .GenerateEntityConfig()
-                    .DbContextMapping()
-                    .GenerateService()
-                    .GenerateController(!args.Contains(Flags.ApiFlag));
-                    Output.Success("Entity files generated");
-                    Environment.Exit(0);
-                    break;
-
-                case ComponentFlags.Property:
-                case ComponentFlags.PropertyShortHand:
-                    try
-                    {
-                        PropertiesBuilder.New(args, BuildHelper.DetectMapper())
-                    .UpdateEntityModels()
-                    .UpdateEntity()
-                    .UpdateEntityConfig();
-                        Output.Success("Property has been generated");
-                        Environment.Exit(0);
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine(ex);
-                        Environment.Exit(-1);
-                    }
-                    break;
-
-                case ComponentFlags.Relation:
-                case ComponentFlags.RelationShortHand:
-                    RelationsBuilder.New(args)
-                        .UpdateParentDtos()
-                        .UpdateChildDtos()
-                        .UpdateParentEntity()
-                        .UpdateChildEntity()
-                        .UpdateParentEntityConfig();
-                    Output.Success("Relation has been generated");
-                    Environment.Exit(0);
-                    break;
-
-                default:
-                    Output.Error("Invalid Component");
-                    BuildHelper.Help(version);
-                    Environment.Exit(0);
-                    break;
-
-
-            }
+            throw new MmaCliException("invalid_command", "Invalid command. Run `mma --help` for usage.", exitCode: 2);
         }
+        Output.Error("Invalid Command");
+        BuildHelper.Help(Version);
+        return -1;
+    }
 
-        private static async Task InteractiveSession()
+    private static int HandleInvalidComponent(bool isJson)
+    {
+        if (isJson)
         {
-            var command = Prompt.Select("Select your command", new[] { Commands.NEW, Commands.GENERATE, Commands.UI, Commands.WATCH }, defaultValue: Commands.NEW);
-            var output = command switch
-            {
-                Commands.NEW => ExecuteNew(),
-                Commands.GENERATE => ExecuteGenerate(),
-                Commands.UI => await ExecuteUI(),
-                Commands.WATCH => ExecutWatch(),
-                _ => ExecuteInvalidCommand()
-            };
-
-            Environment.Exit(output ? 0 : -1);
-
+            throw new MmaCliException("invalid_component", "Invalid component. Expected entity|property|relation.", exitCode: 2);
         }
+        Output.Error("Invalid Component");
+        BuildHelper.Help(Version);
+        return -1;
+    }
 
-        private static bool ExecuteNew()
+    private static async Task<int> HandleInteractiveModeAsync()
+    {
+        var command = Prompt.Select("Select your command",
+            new[] { Commands.NEW, Commands.GENERATE, Commands.UI },
+            defaultValue: Commands.NEW);
+
+        return command switch
         {
-            var solutionName = Prompt.Input<string>("Enter Solution Name");
-            var mapper = Prompt.Select("Select the Mapper", new[] { Mappers.AutoMapper, Mappers.Mapster }, defaultValue: Mappers.AutoMapper);
+            Commands.NEW => await HandleInteractiveNewAsync(),
+            Commands.GENERATE => HandleInteractiveGenerate(),
+            Commands.UI => await HandleUICommand(["ui"]),
+            _ => HandleInvalidCommand(false)
+        };
+    }
 
+    private static async Task<int> HandleInteractiveNewAsync()
+    {
+        var solutionName = Prompt.Input<string>("Enter Solution Name");
+        var mapper = Prompt.Select("Select the Mapper",
+            new[] { Mappers.AutoMapper, Mappers.Mapster },
+            defaultValue: Mappers.AutoMapper);
 
-            SolutionBuilder.New(solutionName, mapper)
-                .CreateSolutionDirectory()
-                .ExtractSolution()
-                .RootRenameAndReplace()
-                .RenameProjects()
-                .RenameCsprojFiles()
-                .ReplaceNamespaces()
-                .CreateMmaFolder();
+        var runner = new DotnetTemplateRunner();
+        var builder = SolutionBuilder.New(solutionName, mapper).CreateSolutionDirectory();
+        await builder.ScaffoldFromTemplateAsync(runner, cancellationToken: ShutdownCts.Token);
+        builder.CreateMmaFolder();
 
-            Output.Success("Solution Created");
-            return true;
-        }
+        Output.Success("Solution Created");
+        return 0;
+    }
 
-        private static bool ExecuteGenerate()
+    private static int HandleInteractiveGenerate()
+    {
+        var componentType = Prompt.Select("Select Component",
+            new[] {
+                InteractiveComponents.AddEntity, InteractiveComponents.RemoveEntity,
+                InteractiveComponents.AddProperty, InteractiveComponents.RemoveProperty,
+                InteractiveComponents.AddRelation, InteractiveComponents.RemoveRelation
+            },
+            defaultValue: InteractiveComponents.AddEntity);
+
+        return componentType switch
         {
-            var componetType = Prompt.Select("Select Component", new[] { InteractiveComponents.AddEntity, InteractiveComponents.RemoveEntity, InteractiveComponents.AddProperty, InteractiveComponents.RemoveProperty, InteractiveComponents.AddRelation, InteractiveComponents.RemoveRelation }, defaultValue: InteractiveComponents.AddEntity);
+            InteractiveComponents.AddEntity => GenerateEntityInteractive(false),
+            InteractiveComponents.RemoveEntity => GenerateEntityInteractive(true),
+            InteractiveComponents.AddProperty => GeneratePropertyInteractive(false),
+            InteractiveComponents.RemoveProperty => GeneratePropertyInteractive(true),
+            InteractiveComponents.AddRelation => GenerateRelationInteractive(false),
+            InteractiveComponents.RemoveRelation => GenerateRelationInteractive(true),
+            _ => -1
+        };
+    }
 
-            bool GenerateEntity(bool performRemove)
-            {
-                var entityName = Prompt.Input<string>("Enter Entity Name");
-                var pkType = Prompt.Select("Select PK type", new[] { PkTypes.GUID, PkTypes.INT, PkTypes.LONG, PkTypes.DECIMAL, PkTypes.FLOAT, PkTypes.STRING, PkTypes.BOOL, PkTypes.DATE_TIME, }, defaultValue: PkTypes.GUID);
-                var generateApi = Prompt.Select("Genereate API cotroller?", new[] { "Yes", "No" }, defaultValue: "Yes");
+    private static int GenerateEntityInteractive(bool performRemove)
+    {
+        var entityName = Prompt.Input<string>("Enter Entity Name");
+        var pkType = Prompt.Select("Select PK type",
+            new[] { PkTypes.GUID, PkTypes.INT, PkTypes.LONG, PkTypes.DECIMAL, PkTypes.FLOAT, PkTypes.STRING, PkTypes.BOOL, PkTypes.DATE_TIME },
+            defaultValue: PkTypes.GUID);
+        var generateApi = Prompt.Select("Generate API controller?", new[] { "Yes", "No" }, defaultValue: "Yes") == "Yes";
 
-                var api = generateApi == "Yes" ? "" : "--no-api";
-                var r = performRemove ? "--remove" : "";
+        var args = BuildEntityArgs(entityName, pkType, generateApi, performRemove);
 
-                var mapper = BuildHelper.DetectMapper();
-                EntityBuilder.New(new[] { "g", "e", entityName, pkType, Flags.MapperFlag, mapper, api, r })
-                           .GenerateModels()
-                           .GenerateValidator()
-                           .GenerateEntity()
-                           .GenerateEntityConfig()
-                           .DbContextMapping()
-                           .GenerateService()
-                           .GenerateController(generateApi == "Yes");
-                Output.Success("Entity files generated");
-                Output.Warning($"Equivalent Commands is: \nmma g e {entityName} {pkType} --mapper {mapper} {api} {r}");
-                return true;
-            }
+        EntityBuilder.New(args)
+            .GenerateModels()
+            .GenerateValidator()
+            .GenerateEntity()
+            .GenerateEntityConfig()
+            .DbContextMapping()
+            .GenerateService()
+            .GenerateController(generateApi);
 
-            bool GenerateProperty(bool performRemove)
-            {
-                var entityName = Prompt.Input<string>("Enter Entity Name");
-                var propertyName = Prompt.Input<string>("Enter Property Name");
-                var pType = Prompt.Select("Select Property type", new[] { PkTypes.GUID, PkTypes.INT, PkTypes.LONG, PkTypes.DECIMAL, PkTypes.FLOAT, PkTypes.STRING, PkTypes.BOOL, PkTypes.DATE_TIME, }, defaultValue: PkTypes.GUID);
-                var nullable = Prompt.Select("Is Nullable?", new[] { "Yes", "No" }, defaultValue: "Yes") == "Yes";
+        Output.Success("Entity files generated");
+        LogEquivalentCommand("entity", entityName, pkType, generateApi, performRemove);
+        return 0;
+    }
 
-                var n = nullable ? "true" : "false";
-                var r = performRemove ? "--remove" : "";
+    private static int GeneratePropertyInteractive(bool performRemove)
+    {
+        var entityName = Prompt.Input<string>("Enter Entity Name");
+        var propertyName = Prompt.Input<string>("Enter Property Name");
+        var pType = Prompt.Select("Select Property type",
+            new[] { PkTypes.GUID, PkTypes.INT, PkTypes.LONG, PkTypes.DECIMAL, PkTypes.FLOAT, PkTypes.STRING, PkTypes.BOOL, PkTypes.DATE_TIME },
+            defaultValue: PkTypes.GUID);
+        var nullable = Prompt.Select("Is Nullable?", new[] { "Yes", "No" }, defaultValue: "Yes") == "Yes";
 
-                PropertiesBuilder.New(new[] { "g", "p", entityName, propertyName, pType, n, r }, BuildHelper.DetectMapper())
-                    .UpdateEntityModels()
-                    .UpdateEntity()
-                    .UpdateEntityConfig();
-                Output.Success("Property has been generated");
+        var args = BuildPropertyArgs(entityName, propertyName, pType, nullable, performRemove);
 
-                Output.Warning($"Equivalent Commands is: \nmma g p {entityName} {propertyName} {pType} {n} {r}");
-                Environment.Exit(0);
-                return true;
-            }
+        PropertiesBuilder.New(args, BuildHelper.DetectMapper())
+            .UpdateEntityModels()
+            .UpdateEntity()
+            .UpdateEntityConfig();
 
-            bool GenerateRelation(bool performRemove)
-            {
-                var parentEntityName = Prompt.Input<string>("Enter Reference Entity Name");
-                var chiledEntityName = Prompt.Input<string>("Enter Child Entity Name");
-                var foreignKeyName = Prompt.Input<string>("Enter ForiegnKey Name:");
-                var fkType = Prompt.Select("Select Foreign Key data type", new[] { PkTypes.GUID, PkTypes.INT, PkTypes.LONG, PkTypes.DECIMAL, PkTypes.FLOAT, PkTypes.STRING, PkTypes.BOOL, PkTypes.DATE_TIME, }, defaultValue: PkTypes.GUID);
+        Output.Success("Property has been generated");
+        LogEquivalentCommand("property", entityName, propertyName, pType, nullable, performRemove);
+        return 0;
+    }
 
-                var r = performRemove ? "--remove" : "";
+    private static int GenerateRelationInteractive(bool performRemove)
+    {
+        var parentEntityName = Prompt.Input<string>("Enter Reference Entity Name");
+        var childEntityName = Prompt.Input<string>("Enter Child Entity Name");
+        var foreignKeyName = Prompt.Input<string>("Enter Foreign Key Name:");
+        var fkType = Prompt.Select("Select Foreign Key data type",
+            new[] { PkTypes.GUID, PkTypes.INT, PkTypes.LONG, PkTypes.DECIMAL, PkTypes.FLOAT, PkTypes.STRING, PkTypes.BOOL, PkTypes.DATE_TIME },
+            defaultValue: PkTypes.GUID);
 
-                RelationsBuilder.New(new[] { "g", "r", parentEntityName, chiledEntityName, foreignKeyName, fkType, r })
-                    .UpdateParentDtos()
-                        .UpdateChildDtos()
-                        .UpdateParentEntity()
-                        .UpdateChildEntity()
-                        .UpdateParentEntityConfig();
-                Output.Success("Relation has been generated");
-                Output.Warning($"Equivalent Commands is: \nmma g r {parentEntityName} {chiledEntityName} {foreignKeyName} {fkType} {r}");
-                Environment.Exit(0);
+        var args = BuildRelationArgs(parentEntityName, childEntityName, foreignKeyName, fkType, performRemove);
 
-                return true;
-            }
+        RelationsBuilder.New(args)
+            .UpdateParentDtos()
+            .UpdateChildDtos()
+            .UpdateParentEntity()
+            .UpdateChildEntity()
+            .UpdateParentEntityConfig();
 
+        Output.Success("Relation has been generated");
+        LogEquivalentCommand("relation", parentEntityName, childEntityName, foreignKeyName, fkType, performRemove);
+        return 0;
+    }
 
-            var result = componetType switch
-            {
-                InteractiveComponents.AddEntity => GenerateEntity(false),
-                InteractiveComponents.RemoveEntity => GenerateEntity(true),
-                InteractiveComponents.AddProperty => GenerateProperty(false),
-                InteractiveComponents.RemoveProperty => GenerateProperty(true),
-                InteractiveComponents.AddRelation => GenerateRelation(false),
-                InteractiveComponents.RemoveRelation => GenerateRelation(true),
-                _ => false
-            };
+    // Helper methods for building command arguments
+    private static string[] BuildEntityArgs(string entityName, string pkType, bool generateApi, bool performRemove)
+    {
+        var args = new List<string> { "g", "e", entityName, pkType, Flags.MapperFlag, BuildHelper.DetectMapper() };
+        if (!generateApi) args.Add("--no-api");
+        if (performRemove) args.Add("--remove");
+        return args.ToArray();
+    }
 
-            return result;
-        }
+    private static string[] BuildPropertyArgs(string entityName, string propertyName, string pType, bool nullable, bool performRemove)
+    {
+        var args = new List<string> { "g", "p", entityName, propertyName, pType, nullable.ToString().ToLower() };
+        if (performRemove) args.Add("--remove");
+        return args.ToArray();
+    }
 
-        private static async Task<bool> ExecuteUI()
-        {
-            void OutputPipe(string o)
-            {
-                Console.Clear();
-                Output.Success("Now listening on: http://localhost:5000");
-            }
+    private static string[] BuildRelationArgs(string parentEntity, string childEntity, string foreignKey, string fkType, bool performRemove)
+    {
+        var args = new List<string> { "g", "r", parentEntity, childEntity, foreignKey, fkType };
+        if (performRemove) args.Add("--remove");
+        return args.ToArray();
+    }
 
-            void ErrorPipe(string o)
-            {
-                Output.Error(o);
-            }
-
-            string executablePath = BuildHelper.GetExecutablePath();
-            var task = CliWrap.Cli.Wrap("dotnet")
-                .WithWorkingDirectory($"{executablePath}\\UI")
-                .WithArguments(a => a.Add("cli-ui.dll"))
-                .WithStandardOutputPipe(PipeTarget.ToDelegate(OutputPipe))
-                .WithStandardErrorPipe(PipeTarget.ToDelegate(ErrorPipe))
-                .ExecuteAsync();
-
-            //processId = task.ProcessId;
-
-
-            await task;
-
-            return true;
-        }
-
-        private static bool ExecutWatch()
-        {
-            throw new NotImplementedException();
-        }
-
-        private static bool ExecuteInvalidCommand()
-        {
-            Output.Error("Invalid Command");
-            BuildHelper.Help(version);
-            return false;
-        }
-              
-
-        private static string version = Assembly.GetEntryAssembly()!
-        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.ToString();
+    private static void LogEquivalentCommand(string type, params object[] parameters)
+    {
+        var commandParts = new List<string> { "mma", "g", type };
+        commandParts.AddRange(parameters.Select(p => p.ToString() ?? string.Empty).Where(s => !string.IsNullOrEmpty(s)));
+        Output.Warning($"Equivalent Command: {string.Join(" ", commandParts)}");
     }
 }

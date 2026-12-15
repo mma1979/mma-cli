@@ -1,16 +1,10 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace Mma.Cli.Shared.Templates.AutoMapper
 {
     public static class ModifyModel
     {
         public static string Template = @"using System;
 using System.Collections.Generic;
-using $SolutionName.Core.Database.Identity;
+using Mma.Core.Database.Identity;
 
 namespace $SolutionName.Core.Database.Tables
 {

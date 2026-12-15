@@ -1,41 +1,52 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
+using Mma.Cli.Shared.Builders;
+
 using System.Text;
-using System.Threading.Tasks;
 
 namespace Mma.Cli.Shared.Templates.AutoMapper
 {
     public static class Service
     {
-        public const string Template = @"using AutoMapper;
+        public static string Template => Render(EntityCodeGenOptions.Default);
+
+        public static string Render(EntityCodeGenOptions options)
+        {
+            var sb = new StringBuilder();
+            sb.Append(Header);
+            if (options.GetAll) sb.Append(AllMethod);
+            if (options.Select) sb.Append(SelectMethod);
+            if (options.Find) sb.Append(FindMethods);
+            if (options.Add) sb.Append(AddMethod);
+            if (options.Update) sb.Append(UpdateMethod);
+            if (options.Delete) sb.Append(DeleteMethod);
+            sb.Append(Footer);
+            return sb.ToString();
+        }
+
+        private const string Header = @"using AutoMapper;
 
 using $SolutionName.Core.Database.Tables;
-using $SolutionName.Core.Models;
-using $SolutionName.EntityFramework;
-using $SolutionName.Services.Chache;
-using $SolutionName.Core.Consts;
+
+using Mma.Core.Models;
+using Mma.Core.Consts;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Linq.Dynamic.Core;
 using System.Linq.Expressions;
-using System.Threading.Tasks;
 
 namespace $SolutionName.Services
 {
 
 
-    public class $EntityNameService : IDisposable
+    public partial class $EntityNameService : IDisposable
     {
         private readonly ApplicationDbContext _context;
         private readonly ILogger<$EntityNameService> _logger;
         private readonly ICacheService _cacheService;
         private readonly IMapper _mapper;
+
+        private readonly string CACHING_PREFIX = ""$EntityName:"";
 
         public $EntityNameService(ApplicationDbContext context, ILogger<$EntityNameService> logger, ICacheService cacheService, IMapper mapper)
         {
@@ -44,12 +55,13 @@ namespace $SolutionName.Services
             _cacheService = cacheService;
             _mapper = mapper;
         }
+";
 
-
+        private const string AllMethod = @"
 
         public async Task<ResultViewModel<List<$EntityNameReadModel>>> All(QueryViewModel query)
         {
-			var cacheKey = $""$EntityName:GetAll_{query.GetHashCode()}"".GetHashCode().ToString();
+			var cacheKey = $""{CACHING_PREFIX}all:{query.PageNumber}:{query.PageSize}:{query.ShowAll}:{query.Order}:{query.Filter}"";
             try
             {
                 var cached = _cacheService.Get<ResultViewModel<List<$EntityNameReadModel>>>(cacheKey);
@@ -60,7 +72,9 @@ namespace $SolutionName.Services
                 }
 
 
-                var data = _context.$EntitySetName.AsQueryable();
+                var data = query.ShowAll ?
+                        _context.$EntitySetName.IgnoreQueryFilters().AsQueryable() :
+                        _context.$EntitySetName.AsQueryable();
                 if (!string.IsNullOrEmpty(query.Filter))
                 {
                     data = data.Where(query.Filter);
@@ -95,7 +109,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,
@@ -107,10 +121,77 @@ namespace $SolutionName.Services
                 };
             }
         }
+";
 
+        private const string SelectMethod = @"
+        public async Task<ResultViewModel<List<dynamic>>> Select(QueryViewModel query)
+		{
+			var cacheKey = $""{CACHING_PREFIX}-select{query.GetHashCode()}"";
+			try
+			{
+				var cached = _cacheService.Get<ResultViewModel<List<dynamic>>>(cacheKey);
+
+				if (cached != null)
+				{
+					return cached;
+				}
+
+
+				var data = query.ShowAll ?
+						_context.$EntitySetName.IgnoreQueryFilters().AsQueryable() :
+						_context.$EntitySetName.AsQueryable();
+				if (!string.IsNullOrEmpty(query.Filter))
+				{
+					data = data.Where(query.Filter);
+				}
+
+				query.Order = string.IsNullOrEmpty(query.Order) ? ""CreatedDate Desc"" : query.Order;
+				data = data.OrderBy(query.Order);
+
+				var page = query.PageNumber <= 0 ? data :
+						   data.Skip((query.PageNumber - 1) * query.PageSize)
+						   .Take(query.PageSize);
+
+				var count = await data.CountAsync();
+				var list = await page.Select($""new({query.Fields})"").ToDynamicListAsync();
+
+				var result = new ResultViewModel<List<dynamic>>
+				{
+					IsSuccess = true,
+					StatusCode = 200,
+					Messages = { ResourcesKeys.DATA_LOAD_SUCCESS },
+					Total = count,
+					PageSize = query.PageSize,
+					PageNumber = query.PageNumber,
+					Filter = query.Filter,
+					Data = list
+				};
+
+				_cacheService.Set(cacheKey, result);
+
+				return result;
+			}
+			catch (Exception ex)
+			{
+
+				_logger.LogError(ex, ""An error occurred in $EntityNameService."");
+				return new()
+				{
+					IsSuccess = false,
+					StatusCode = 500,
+					Messages = { ResourcesKeys.DATA_READ_ERROR },
+					Filter = query.Filter,
+					PageNumber = query.PageNumber,
+					PageSize = query.PageSize,
+				};
+			}
+		}
+";
+
+        private const string FindMethods = @"
         public async Task<ResultViewModel<$EntityNameModifyModel>> Find(Expression<Func<$EntityName, bool>> predicate)
         {
-			var cacheKey = $""$EntityName:Find_{predicate.Body}"".GetHashCode().ToString();
+			var cacheKey = $""{CACHING_PREFIX}{predicate.Body.GetHashCode()}"";
             try
             {
                 var cached = _cacheService.Get<ResultViewModel<$EntityNameModifyModel>>(cacheKey);
@@ -136,7 +217,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,
@@ -147,7 +228,7 @@ namespace $SolutionName.Services
         }
         public async Task<ResultViewModel<$EntityNameModifyModel>> Find($PK id)
         {
-			var cacheKey = $""$EntityName:Find_{id}"".GetHashCode().ToString();
+			var cacheKey = $""{CACHING_PREFIX}{id.GetHashCode()}"";
             try
             {
 
@@ -174,7 +255,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,
@@ -183,7 +264,9 @@ namespace $SolutionName.Services
                 };
             }
         }
+";
 
+        private const string AddMethod = @"
 
         public async Task<AcknowledgeViewModel> Add($EntityNameModifyModel model)
         {
@@ -193,7 +276,7 @@ namespace $SolutionName.Services
                 var entity = await _context.$EntitySetName.AddAsync(record);
                 _ = await _context.SaveChangesAsync();
 
-                _cacheService.Clear(""$EntityName:"");
+                _cacheService.Clear($""{CACHING_PREFIX}*"");
                 return new ()
                 {
 
@@ -206,7 +289,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,
@@ -215,7 +298,9 @@ namespace $SolutionName.Services
                 };
             }
         }
+";
 
+        private const string UpdateMethod = @"
         public async Task<AcknowledgeViewModel> Update($EntityNameModifyModel model)
         {
             try
@@ -238,7 +323,7 @@ namespace $SolutionName.Services
 
                 _ = await _context.SaveChangesAsync();
 
-                _cacheService.Clear(""$EntityName:"");
+                _cacheService.Clear($""{CACHING_PREFIX}*"");
 
                 return new ()
                 {
@@ -251,7 +336,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,
@@ -260,7 +345,9 @@ namespace $SolutionName.Services
                 };
             }
         }
+";
 
+        private const string DeleteMethod = @"
         public async Task<AcknowledgeViewModel> Delete($PK id)
         {
             try
@@ -281,7 +368,7 @@ namespace $SolutionName.Services
                 _context.Entry(entity).State = EntityState.Deleted;
                 _ = await _context.SaveChangesAsync();
 
-                _cacheService.Clear(""$EntityName:"");
+                _cacheService.Clear($""{CACHING_PREFIX}*"");
 
                 return new ()
                 {
@@ -294,7 +381,7 @@ namespace $SolutionName.Services
             catch (Exception ex)
             {
 
-                _logger.LogError(ex.Message, ex);
+                _logger.LogError(ex, ""An error occurred in $EntityNameService."");
                 return new ()
                 {
                     IsSuccess = false,
@@ -303,7 +390,9 @@ namespace $SolutionName.Services
                 };
             }
         }
+";
 
+        private const string Footer = @"
 #region IDisposable Support
         public void Dispose(bool dispose)
         {
@@ -317,12 +406,7 @@ namespace $SolutionName.Services
         public void Dispose()
         {
             GC.SuppressFinalize(this);
-            GC.Collect();
         }
-
-
-
-
 
         #endregion
 

@@ -1,12 +1,6 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
-namespace Mma.Cli.Shared.Extensions
+﻿namespace Mma.Cli.Shared.Extensions
 {
-    public static  class StringExtensions
+    public static class StringExtensions
     {
         public static string ToEntityName(this string dbTableName)
         {

@@ -1,18 +1,18 @@
-﻿namespace Mma.Cli.Shared.Templates
+namespace Mma.Cli.Shared.Templates
 {
-	public static class EntityConfig
-	{
-		public const string Template = @"using Microsoft.EntityFrameworkCore;
+    public static class EntityConfig
+    {
+        public const string Template = @"using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-using $SolutionName.Core.Database.Identity;
+using Mma.Core.Database.Identity;
 using $SolutionName.Core.Database.Tables;
 
-using $SolutionName.EntityFramework.Infrastrcture.ValueGenerator;
+using Mma.EntityFramework.Infrastructure.ValueGenerator;
 
 namespace $SolutionName.EntityFramework.EntityConfigurations
 {
-	public class $EntityNameConfig : IEntityTypeConfiguration<$EntityName>
+	public partial class $EntityNameConfig : IEntityTypeConfiguration<$EntityName>
 	{
 		private readonly string _schema;
 		public $EntityNameConfig(string schema = ""dbo"")
@@ -52,5 +52,5 @@ namespace $SolutionName.EntityFramework.EntityConfigurations
 		}
 	}
 }";
-	}
+    }
 }

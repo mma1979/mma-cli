@@ -1,10 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
-namespace Mma.Cli.Shared.Consts
+﻿namespace Mma.Cli.Shared.Consts
 {
     public static class CommandsFlags
     {
@@ -14,6 +8,8 @@ namespace Mma.Cli.Shared.Consts
         public const string GenerateShortHand = "g";
         public const string UI = "ui";
         public const string Import = "import";
+        public const string Schema = "schema";
+        public const string Mcp = "mcp";
 
         public const string Help = "--help";
         public const string HelpShortHand = "-h";
