@@ -11,5 +11,6 @@
         public const string TemplateVersionFlag = "--template-version";
         public const string JsonFlag = "--json";
         public const string DryRunFlag = "--dry-run";
+        public const string SplitPartialFlag = "--split-partial";
     }
 }

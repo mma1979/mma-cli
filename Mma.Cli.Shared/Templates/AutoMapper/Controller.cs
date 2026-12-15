@@ -62,7 +62,7 @@ namespace $SolutionName.AppApi.Controllers.v1
 	[ApiVersion(1.0)]
 	[ApiController]
 	[Resource(""$EntityResourceName"")]
-	public class $EntitySetNameController : BaseController
+	public partial class $EntitySetNameController : BaseController
 	{
 		private readonly $EntityNameService _$EntityVarNameService;
 		private readonly Translator _translator;

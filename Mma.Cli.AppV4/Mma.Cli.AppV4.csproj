@@ -6,12 +6,12 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>mma</ToolCommandName>
     <PackageOutputPath>./nupkg</PackageOutputPath>
-    <FileVersion>10.3.0</FileVersion>
+    <FileVersion>10.4.0</FileVersion>
     <RootNamespace>$(MSBuildProjectName.Replace(" ", "_"))</RootNamespace>
     <AssemblyName>mma-cli</AssemblyName>
-    <AssemblyVersion>10.3.0</AssemblyVersion>
-    <Version>10.3.0</Version>
-    <PackageVersion>10.3.0</PackageVersion>
+    <AssemblyVersion>10.4.0</AssemblyVersion>
+    <Version>10.4.0</Version>
+    <PackageVersion>10.4.0</PackageVersion>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
     <PackageIcon>mma3.png</PackageIcon>

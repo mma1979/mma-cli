@@ -4,6 +4,7 @@ using Mma.Cli.Shared.Consts;
 using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
 using Mma.Cli.Shared.IO;
+using Mma.Cli.Shared.Mcp;
 using Mma.Cli.Shared.Reporting;
 using Mma.Cli.Shared.Schema;
 using Mma.Cli.Shared.Solutions;
@@ -109,6 +110,7 @@ public class Program
             CommandsFlags.UI => await HandleUICommand(args),
             CommandsFlags.Import => HandleImportCommand(args, isJson),
             CommandsFlags.Schema => HandleSchemaCommand(args, isJson),
+            CommandsFlags.Mcp => await HandleMcpCommandAsync(args),
             CommandsFlags.Help or CommandsFlags.HelpShortHand => HandleHelpCommand(),
             CommandsFlags.Version or CommandsFlags.VersionShortHand => HandleVersionCommand(isJson),
             _ => HandleInvalidCommand(isJson)
@@ -310,6 +312,28 @@ public class Program
             else Output.Error($"[{issue.Code}] {issue.Path}: {issue.Message}");
         }
         return 2;
+    }
+
+    private static async Task<int> HandleMcpCommandAsync(string[] args)
+    {
+        string? targetDir = null;
+        bool noLocalDb = false;
+
+        for (int i = 1; i < args.Length; i++)
+        {
+            if (string.Equals(args[i], "--path", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                targetDir = args[++i];
+            }
+            else if (string.Equals(args[i], "--no-local-db", StringComparison.OrdinalIgnoreCase))
+            {
+                noLocalDb = true;
+            }
+        }
+
+        var server = new MmaMcpServer(targetDir, Version.Split('+')[0], noLocalDb);
+        await server.RunAsync(Console.In, Console.Out, ShutdownCts.Token);
+        return 0;
     }
 
     private static Task<int> HandleUICommand(string[] args) =>

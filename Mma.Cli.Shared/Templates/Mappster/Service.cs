@@ -39,7 +39,7 @@ namespace $SolutionName.Services
 {
 
 
-    public class $EntityNameService
+    public partial class $EntityNameService
     {
 		private readonly ApplicationDbContext _context;
         private readonly ILogger<$EntityNameService> _logger;

@@ -2,6 +2,7 @@ using Mma.Cli.Shared.Consts;
 using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
 using Mma.Cli.Shared.IO;
+using Mma.Cli.Shared.Roslyn;
 
 namespace Mma.Cli.Shared.Builders
 {
@@ -210,84 +211,20 @@ namespace Mma.Cli.Shared.Builders
             var children = BuildHelper.GetSetName(ChiledEntity);
             var navigation = BuildProperty(false, true, $"ICollection<{ChiledEntity}>", children);
 
-            var filePath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Database", "Tables", $"{ParentEntity}.cs");
+            var generatedPath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Database", "Tables", $"{ParentEntity}.g.cs");
+            var legacyPath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Database", "Tables", $"{ParentEntity}.cs");
+            var filePath = FileWriter.FileExists(generatedPath) ? generatedPath : legacyPath;
 
-            var assignation = $"{children} ??= new List<{ChiledEntity}>();";
-
-            void UpdateProps()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains("_Validator;", StringComparison.Ordinal));
-                var index = lines.IndexOf(line) - 1;
-
-                lines.Insert(index, navigation);
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-            void UpdatePublicConstractor()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains($"public {ParentEntity}("));
-                var index = lines.IndexOf(line) + 10;
-
-                lines.Insert(index, assignation);
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-            void UpdateFunction()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains($"public {ParentEntity} Update("));
-                var index = lines.IndexOf(line) + 10;
-
-                lines.Insert(index, assignation);
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-
-            void RemoveProps()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains(navigation));
-                var index = lines.IndexOf(line);
-
-                lines.RemoveAt(index);
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-            void RemovePublicConstractor()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains(assignation));
-                var index = lines.IndexOf(line);
-
-                lines.RemoveAt(index);
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-            void RemoveFunction()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains(assignation));
-                var index = lines.IndexOf(line);
-
-                lines.RemoveAt(index);
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-
-            if (RemoveFlag)
-            {
-                RemoveProps();
-                RemovePublicConstractor();
-                RemoveFunction();
-            }
-            else
-            {
-                UpdateProps();
-                UpdatePublicConstractor();
-                UpdateFunction();
-            }
+            var updated = EntitySyntaxEditor.EditEntityProperty(
+                FileWriter.ReadAllText(filePath),
+                ParentEntity,
+                navigation,
+                children,
+                updateCtorAndUpdateMethod: true,
+                remove: RemoveFlag,
+                assignmentRhsTemplate: $"new List<{ChiledEntity}>()",
+                assignmentOperator: "??=");
+            FileWriter.WriteAllText(filePath, updated);
 
             return this;
         }
@@ -295,109 +232,29 @@ namespace Mma.Cli.Shared.Builders
         public RelationsBuilder UpdateChildEntity()
         {
             var navigation = BuildProperty(true, true, ParentEntity, ParentEntity);
-
             var foreignKey = BuildProperty(true, false, ForeignDataType, ForeignKey);
 
-            var filePath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Database", "Tables", $"{ChiledEntity}.cs");
+            var generatedPath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Database", "Tables", $"{ChiledEntity}.g.cs");
+            var legacyPath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Database", "Tables", $"{ChiledEntity}.cs");
+            var filePath = FileWriter.FileExists(generatedPath) ? generatedPath : legacyPath;
 
-            string BuildAssignation(IEnumerable<string> lines, string signaturePrefix)
-            {
-                var paramName = BuildHelper.DetectModelParameterName(lines, signaturePrefix);
-                return $"{ForeignKey} = {paramName}.{ForeignKey};";
-            }
+            var source = FileWriter.ReadAllText(filePath);
+            source = EntitySyntaxEditor.EditEntityProperty(
+                source,
+                ChiledEntity,
+                foreignKey,
+                ForeignKey,
+                updateCtorAndUpdateMethod: true,
+                remove: RemoveFlag);
+            source = EntitySyntaxEditor.EditEntityProperty(
+                source,
+                ChiledEntity,
+                navigation,
+                ParentEntity,
+                updateCtorAndUpdateMethod: false,
+                remove: RemoveFlag);
+            FileWriter.WriteAllText(filePath, source);
 
-            void UpdateProperties()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains("_Validator;", StringComparison.Ordinal));
-                var index = lines.IndexOf(line) - 1;
-
-                lines.Insert(index, navigation);
-                lines.Insert(index, foreignKey);
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-            void UpdatePublicConstractor()
-            {
-
-
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var signaturePrefix = $"public {ChiledEntity}(";
-                var line = lines.First(l => l.Contains(signaturePrefix));
-                var index = lines.IndexOf(line) + 10;
-
-                lines.Insert(index, BuildAssignation(lines, signaturePrefix));
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-            void UpdateFunction()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var signaturePrefix = $"public {ChiledEntity} Update(";
-                var line = lines.First(l => l.Contains(signaturePrefix));
-                var index = lines.IndexOf(line) + 10;
-
-                lines.Insert(index, BuildAssignation(lines, signaturePrefix));
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-
-
-            void RemoveProperties()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains(foreignKey));
-                var index = lines.IndexOf(line);
-
-                lines.RemoveRange(index, 2);
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-            void RemovePublicConstractor()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var assignation = BuildAssignation(lines, $"public {ChiledEntity}(");
-                var line = lines.FirstOrDefault(l => l.Contains(assignation))
-                    ?? lines.FirstOrDefault(l => l.Contains($"{ForeignKey} = dto.{ForeignKey};"));
-                if (line is null)
-                {
-                    return;
-                }
-
-                var index = lines.IndexOf(line);
-                lines.RemoveAt(index);
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-            void RemoveFunction()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var assignation = BuildAssignation(lines, $"public {ChiledEntity} Update(");
-                var line = lines.FirstOrDefault(l => l.Contains(assignation))
-                    ?? lines.FirstOrDefault(l => l.Contains($"{ForeignKey} = dto.{ForeignKey};"));
-                if (line is null)
-                {
-                    return;
-                }
-
-                var index = lines.IndexOf(line);
-                lines.RemoveAt(index);
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-
-            if (RemoveFlag)
-            {
-                RemoveProperties();
-                RemovePublicConstractor();
-                RemoveFunction();
-            }
-            else
-            {
-                UpdateProperties();
-                UpdatePublicConstractor();
-                UpdateFunction();
-            }
             return this;
         }
 

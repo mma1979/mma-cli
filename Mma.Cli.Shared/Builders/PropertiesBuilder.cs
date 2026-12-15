@@ -2,6 +2,7 @@ using Mma.Cli.Shared.Consts;
 using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
 using Mma.Cli.Shared.IO;
+using Mma.Cli.Shared.Roslyn;
 
 namespace Mma.Cli.Shared.Builders
 {
@@ -175,116 +176,27 @@ namespace Mma.Cli.Shared.Builders
         public PropertiesBuilder UpdateEntity()
         {
             var property = BuildProperty(true);
-            var filePath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Database", "Tables", $"{EntityName}.cs");
+            var generatedPath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Database", "Tables", $"{EntityName}.g.cs");
+            var legacyPath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Database", "Tables", $"{EntityName}.cs");
+            var filePath = FileWriter.FileExists(generatedPath) ? generatedPath : legacyPath;
 
-            string BuildAssignation(IEnumerable<string> lines, string signaturePrefix)
-            {
-                var paramName = BuildHelper.DetectModelParameterName(lines, signaturePrefix);
-                return $"{PropertyName} = {paramName}.{PropertyName};";
-            }
-
-            void UpdateProps()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var line = lines.First(l => l.Contains("_Validator;", StringComparison.Ordinal));
-                var index = lines.IndexOf(line) - 1;
-
-                lines.Insert(index, property);
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-            void UpdatePublicConstractor()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var signaturePrefix = $"public {EntityName}(";
-                var line = lines.First(l => l.Contains(signaturePrefix));
-                var index = lines.IndexOf(line) + 10;
-
-                lines.Insert(index, BuildAssignation(lines, signaturePrefix));
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-            void UpdateFunction()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var signaturePrefix = $"public {EntityName} Update(";
-                var line = lines.First(l => l.Contains(signaturePrefix));
-                var index = lines.IndexOf(line) + 10;
-
-                lines.Insert(index, BuildAssignation(lines, signaturePrefix));
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-
-            void RemoveProps()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var legacyProperty = BuildProperty(true, includeDefaultInitializer: false);
-                var line = lines.FirstOrDefault(l => l.Contains(property))
-                    ?? lines.FirstOrDefault(l => l.Contains(legacyProperty));
-                if (line is null)
-                {
-                    return;
-                }
-                var index = lines.IndexOf(line);
-
-                lines.RemoveAt(index);
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-            void RemovePublicConstractor()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var assignation = BuildAssignation(lines, $"public {EntityName}(");
-                var line = lines.FirstOrDefault(l => l.Contains(assignation))
-                    ?? lines.FirstOrDefault(l => l.Contains($"{PropertyName} = dto.{PropertyName};"));
-                if (line is null)
-                {
-                    return;
-                }
-
-                var index = lines.IndexOf(line);
-                lines.RemoveAt(index);
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-            void RemoveFunction()
-            {
-                var lines = FileWriter.ReadAllLines(filePath).ToList();
-                var assignation = BuildAssignation(lines, $"public {EntityName} Update(");
-                var line = lines.FirstOrDefault(l => l.Contains(assignation))
-                    ?? lines.FirstOrDefault(l => l.Contains($"{PropertyName} = dto.{PropertyName};"));
-                if (line is null)
-                {
-                    return;
-                }
-
-                var index = lines.IndexOf(line);
-                lines.RemoveAt(index);
-
-                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
-            }
-
-            if (RemoveFlag)
-            {
-                RemoveProps();
-                RemovePublicConstractor();
-                RemoveFunction();
-            }
-            else
-            {
-                UpdateProps();
-                UpdatePublicConstractor();
-                UpdateFunction();
-            }
+            var updated = EntitySyntaxEditor.EditEntityProperty(
+                FileWriter.ReadAllText(filePath),
+                EntityName,
+                property,
+                PropertyName,
+                updateCtorAndUpdateMethod: true,
+                remove: RemoveFlag);
+            FileWriter.WriteAllText(filePath, updated);
 
             return this;
         }
 
         public PropertiesBuilder UpdateEntityConfig()
         {
-
-            var path = Path.Combine(ProjectsPath, $"{SolutionName}.EntityFramework", "EntityConfigurations", $"{EntityName}Config.cs");
+            var generatedPath = Path.Combine(ProjectsPath, $"{SolutionName}.EntityFramework", "EntityConfigurations", $"{EntityName}Config.g.cs");
+            var legacyPath = Path.Combine(ProjectsPath, $"{SolutionName}.EntityFramework", "EntityConfigurations", $"{EntityName}Config.cs");
+            var path = FileWriter.FileExists(generatedPath) ? generatedPath : legacyPath;
 
             void UpdateConfig()
             {

@@ -39,7 +39,7 @@ namespace $SolutionName.Services
 {
 
 
-    public class $EntityNameService : IDisposable
+    public partial class $EntityNameService : IDisposable
     {
         private readonly ApplicationDbContext _context;
         private readonly ILogger<$EntityNameService> _logger;

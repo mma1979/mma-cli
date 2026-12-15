@@ -17,7 +17,7 @@ using System.Linq;
 
 namespace $SolutionName.Core.Database.Tables
 {
-    public class $EntityName : BaseEntity<$PK>
+    public partial class $EntityName : BaseEntity<$PK>
     {
         
 

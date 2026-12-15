@@ -12,7 +12,7 @@ using Mma.EntityFramework.Infrastructure.ValueGenerator;
 
 namespace $SolutionName.EntityFramework.EntityConfigurations
 {
-	public class $EntityNameConfig : IEntityTypeConfiguration<$EntityName>
+	public partial class $EntityNameConfig : IEntityTypeConfiguration<$EntityName>
 	{
 		private readonly string _schema;
 		public $EntityNameConfig(string schema = ""dbo"")

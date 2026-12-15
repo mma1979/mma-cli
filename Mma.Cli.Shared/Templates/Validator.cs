@@ -1,4 +1,4 @@
-﻿namespace Mma.Cli.Shared.Templates
+namespace Mma.Cli.Shared.Templates
 {
     public static class Validator
     {
@@ -8,7 +8,7 @@ using $SolutionName.Core.Database.Tables;
 
 namespace $SolutionName.Core.Validations
 {
-    public class $EntityNameValidator:AbstractValidator<$EntityNameModifyModel>
+    public partial class $EntityNameValidator:AbstractValidator<$EntityNameModifyModel>
     {
 
         public $EntityNameValidator()
