@@ -27,7 +27,7 @@ public static class McpEndpoints
 
             var server = new MmaMcpServer(
                 defaultSolutionPath: initialPath,
-                serverVersion: "11.1.0",
+                serverVersion: "11.2.0",
                 noLocalDb: noLocalDb,
                 introspectHandler: async (args, _, ct) =>
                 {
