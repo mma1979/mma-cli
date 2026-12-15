@@ -96,7 +96,7 @@ namespace Mma.Cli.Shared.Builders
 
             void UpdateModifyModel()
             {
-                var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ModifyModel");
+                var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ModifyModel", FileWriter);
 
                 var lines = FileWriter.ReadAllLines(modelFilePath).ToList();
                 var index = Math.Max(0, lines.Count - 2);
@@ -109,7 +109,7 @@ namespace Mma.Cli.Shared.Builders
             void UpdateReadModel()
             {
 
-                var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ReadModel");
+                var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ReadModel", FileWriter);
 
                 var lines = FileWriter.ReadAllLines(modelFilePath).ToList();
                 var index = Math.Max(0, lines.Count - 2);
@@ -121,7 +121,7 @@ namespace Mma.Cli.Shared.Builders
 
             void RemoveFromModifiyModel()
             {
-                var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ModifyModel");
+                var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ModifyModel", FileWriter);
 
                 var lines = FileWriter.ReadAllLines(modelFilePath).ToList();
                 var legacyProperty = BuildProperty(false, includeDefaultInitializer: false);
@@ -141,7 +141,7 @@ namespace Mma.Cli.Shared.Builders
             void RemoveFromReadModel()
             {
 
-                var readDtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ReadModel");
+                var readDtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ReadModel", FileWriter);
 
                 var lines = FileWriter.ReadAllLines(readDtoFilePath).ToList();
                 var legacyProperty = BuildProperty(false, includeDefaultInitializer: false);

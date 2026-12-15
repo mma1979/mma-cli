@@ -111,7 +111,7 @@ public class Program
             CommandsFlags.Import => HandleImportCommand(args, isJson),
             CommandsFlags.Schema => HandleSchemaCommand(args, isJson),
             CommandsFlags.Mcp => await HandleMcpCommandAsync(args),
-            CommandsFlags.Help or CommandsFlags.HelpShortHand => HandleHelpCommand(),
+            CommandsFlags.Help or CommandsFlags.HelpShortHand => HandleHelpCommand(isJson),
             CommandsFlags.Version or CommandsFlags.VersionShortHand => HandleVersionCommand(isJson),
             _ => HandleInvalidCommand(isJson)
         };
@@ -339,8 +339,38 @@ public class Program
     private static Task<int> HandleUICommand(string[] args) =>
         UiLauncher.RunAsync(args, ShutdownCts.Token);
 
-    private static int HandleHelpCommand()
+    private static int HandleHelpCommand(bool isJson)
     {
+        if (isJson)
+        {
+            var cleanVersion = Version.Split('+')[0];
+            Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                Ok: true,
+                Command: "help",
+                DryRun: false,
+                SolutionPath: null,
+                Mapper: null,
+                Changes: [],
+                Warnings: [],
+                Data: new
+                {
+                    version = cleanVersion,
+                    commands = new[]
+                    {
+                        new { name = "new", aliases = new[] { "n" }, description = "Create a new .NET 11 solution", options = new[] { "--mapper", "--frontend", "--aspire", "--template-source", "--template-version" } },
+                        new { name = "generate", aliases = new[] { "g" }, description = "Generate or update entities, properties, or relations", options = new[] { "--mapper", "--split-partial", "--no-service", "--no-api", "--methods", "--remove" } },
+                        new { name = "schema", aliases = Array.Empty<string>(), description = "Validate .mma/schema.json", options = new[] { "validate", "--path" } },
+                        new { name = "mcp", aliases = Array.Empty<string>(), description = "Start stdio MCP server for AI coding agents", options = new[] { "--path", "--no-local-db" } },
+                        new { name = "ui", aliases = Array.Empty<string>(), description = "Launch MMA CLI Studio visual ERD designer", options = new[] { "--port", "--path", "--no-browser", "--no-local-db" } },
+                        new { name = "import", aliases = Array.Empty<string>(), description = "Import an existing solution into MMA CLI Studio", options = new[] { "--port", "--token" } },
+                        new { name = "version", aliases = new[] { "-v", "--version" }, description = "Print CLI version", options = Array.Empty<string>() },
+                        new { name = "help", aliases = new[] { "h", "-h", "--help" }, description = "Show help", options = Array.Empty<string>() }
+                    },
+                    globalOptions = new[] { "--json", "--dry-run", "--help", "--version" }
+                })));
+            return 0;
+        }
+
         BuildHelper.Help(Version);
         return 0;
     }

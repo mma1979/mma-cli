@@ -1,7 +1,7 @@
 # MMA CLI
 
 [![NuGet](https://img.shields.io/nuget/vpre/mma-cli?style=flat-square&label=NuGet)](https://www.nuget.org/packages/mma-cli)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/download/dotnet/11.0)
 [![License](https://img.shields.io/github/license/mma1979/mma-cli?style=flat-square)](LICENSE)
 
 ```text
@@ -13,7 +13,7 @@
 |__|  |__| |__|  |__| /__/     \__\
 ```
 
-**MMA CLI** is a **.NET 10** code generator and visual schema designer for **ASP.NET Core** APIs. Scaffold clean solutions, design relational schemas visually in **MMA CLI Studio**, reverse-engineer existing databases, and generate entities, DTOs, validators, EF Core configurations, services, and API controllers from one local tool.
+**MMA CLI** is a **.NET 11** code generator, stdio MCP server (`mma mcp`), and visual schema designer for **ASP.NET Core** APIs. Scaffold clean solutions, design relational schemas visually in **MMA CLI Studio**, reverse-engineer existing databases, and generate entities, DTOs, validators, EF Core configurations, services, and API controllers from one local tool.
 
 ![MMA CLI Studio — Visual ERD Designer](docs/images/schema-designer.png)
 
@@ -46,7 +46,7 @@
 
 ## Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (required to run `mma` and `mma ui`)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) (required to run `mma` and `mma ui`)
 - [Node.js 20.19+ or 22.12+](https://nodejs.org/) *(only required when building `Mma.Cli.Web` from source)*
 
 ---
@@ -56,7 +56,7 @@
 Install `mma-cli` as a global .NET tool:
 
 ```bash
-# Install the .NET 10 release
+# Install the .NET 11 release
 dotnet tool install --global mma-cli
 
 # Or update an existing installation

@@ -53,6 +53,7 @@ namespace Mma.Cli.Shared.Builders
             };
 
             (builder.SolutionName, builder.ProjectsPath) = BuildHelper.CheckSolutionPath(builder.SolutionPath);
+            builder.Mapper = BuildHelper.DetectMapper(builder.SolutionPath);
 
             return builder;
 
@@ -78,6 +79,7 @@ namespace Mma.Cli.Shared.Builders
             };
 
             (builder.SolutionName, builder.ProjectsPath) = BuildHelper.CheckSolutionPath(builder.SolutionPath);
+            builder.Mapper = BuildHelper.DetectMapper(builder.SolutionPath);
 
             return builder;
 
@@ -90,7 +92,7 @@ namespace Mma.Cli.Shared.Builders
 
             void UpdateModifiyDto()
             {
-                var dtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ParentEntity, "ModifyModel");
+                var dtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ParentEntity, "ModifyModel", FileWriter);
 
                 var lines = FileWriter.ReadAllLines(dtoFilePath).ToList();
                 var index = Math.Max(0, lines.Count - 2);
@@ -102,7 +104,7 @@ namespace Mma.Cli.Shared.Builders
 
             void RemoveFromModifiyDto()
             {
-                var dtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ParentEntity, "ModifyModel");
+                var dtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ParentEntity, "ModifyModel", FileWriter);
 
                 var lines = FileWriter.ReadAllLines(dtoFilePath).ToList();
                 var navigation_line = lines.FirstOrDefault(l => l.Contains(navigation));
@@ -135,7 +137,7 @@ namespace Mma.Cli.Shared.Builders
 
             void UpdateModifiyDto()
             {
-                var dtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ChiledEntity, "ModifyModel");
+                var dtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ChiledEntity, "ModifyModel", FileWriter);
 
                 var lines = FileWriter.ReadAllLines(dtoFilePath).ToList();
                 var index = Math.Max(0, lines.Count - 2);
@@ -148,7 +150,7 @@ namespace Mma.Cli.Shared.Builders
             void UpdateReadDto()
             {
 
-                var readDtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ChiledEntity, "ReadModel");
+                var readDtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ChiledEntity, "ReadModel", FileWriter);
 
                 var lines = FileWriter.ReadAllLines(readDtoFilePath).ToList();
                 var index = Math.Max(0, lines.Count - 2);
@@ -160,7 +162,7 @@ namespace Mma.Cli.Shared.Builders
 
             void RemoveFromModifiyDto()
             {
-                var dtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ChiledEntity, "ModifyModel");
+                var dtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ChiledEntity, "ModifyModel", FileWriter);
 
                 var lines = FileWriter.ReadAllLines(dtoFilePath).ToList();
                 var line = lines.FirstOrDefault(l => l.Contains(foreignKey));
@@ -177,7 +179,7 @@ namespace Mma.Cli.Shared.Builders
             void RemoveFromReadDto()
             {
 
-                var readDtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ChiledEntity, "ReadModel");
+                var readDtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ChiledEntity, "ReadModel", FileWriter);
 
                 var lines = FileWriter.ReadAllLines(readDtoFilePath).ToList();
                 var line = lines.FirstOrDefault(l => l.Contains(foreignKey));
@@ -260,7 +262,11 @@ namespace Mma.Cli.Shared.Builders
 
         public RelationsBuilder UpdateParentEntityConfig()
         {
-            var path = Path.Combine(ProjectsPath, $"{SolutionName}.EntityFramework", "EntityConfigurations", $"{ParentEntity}Config.cs");
+            var configDir = Path.Combine(ProjectsPath, $"{SolutionName}.EntityFramework", "EntityConfigurations");
+            var generatedConfigPath = Path.Combine(configDir, $"{ParentEntity}Config.g.cs");
+            var path = FileWriter.FileExists(generatedConfigPath)
+                ? generatedConfigPath
+                : Path.Combine(configDir, $"{ParentEntity}Config.cs");
 
             var config = $"builder.HasMany(e => e.{BuildHelper.GetSetName(ChiledEntity)}).WithOne(e => e.{ParentEntity}).HasForeignKey(e => e.{ForeignKey}).OnDelete(DeleteBehavior.Cascade);";
 
@@ -278,9 +284,13 @@ namespace Mma.Cli.Shared.Builders
             {
                 var lines = FileWriter.ReadAllLines(path).ToList();
 
-                var line = lines.First(l => l.Contains(config));
-                var index = lines.IndexOf(line);
+                var line = lines.FirstOrDefault(l => l.Contains(config));
+                if (line is null)
+                {
+                    return;
+                }
 
+                var index = lines.IndexOf(line);
                 lines.RemoveAt(index);
 
                 FileWriter.WriteAllText(path, string.Join('\n', lines));

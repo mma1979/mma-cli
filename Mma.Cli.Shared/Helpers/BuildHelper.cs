@@ -190,7 +190,7 @@ namespace Mma.Cli.Shared.Helpers
             return nested;
         }
 
-        public static string ResolveModelFilePath(string projectsPath, string solutionName, string entityName, string modelSuffix)
+        public static string ResolveModelFilePath(string projectsPath, string solutionName, string entityName, string modelSuffix, IO.ICodeGenFileWriter? fileWriter = null)
         {
             var modelsRoot = Path.Combine(projectsPath, $"{solutionName}.Core", "Models");
             var candidates = new List<string>
@@ -209,7 +209,7 @@ namespace Mma.Cli.Shared.Helpers
 
             foreach (var candidate in candidates)
             {
-                if (File.Exists(candidate))
+                if (fileWriter is not null ? fileWriter.FileExists(candidate) : File.Exists(candidate))
                 {
                     return candidate;
                 }
@@ -263,43 +263,52 @@ AUTHOR:
    Mohammed Abdelhay
 
 COMMANDS:
-   new, n       create a new solution in the current directory
-   generate, g  create a new Component in the current solution
-   ui           launch MMA CLI Studio visual schema designer (mma ui --help)
-   help, h      Shows a list of commands or help for one command
+   new, n       Create a new .NET 11 solution in the current directory
+   generate, g  Generate or update entities, properties, or relations in the current solution
+   schema       Validate .mma/schema.json (mma schema validate [--path <dir>])
+   mcp          Start the stdio MCP server for AI coding agents (mma mcp [--path <dir>] [--no-local-db])
+   ui           Launch MMA CLI Studio visual schema designer (mma ui --help)
+   import       Import an existing solution into MMA CLI Studio
+   help, h      Show help information
 
 COMMAND OPTIONS:
    new, n:
-      SolutionName  Enter your solution name
-      --mapper      Select the mapper package (allowed packages are Mapster | AutoMapper, default: AutoMapper)
+      SolutionName         Solution name
+      --mapper             Mapper package (Mapster | AutoMapper, default: AutoMapper)
+      --frontend           Frontend apps to include (both | client | admin | none, default: both)
+      --aspire             Include .NET Aspire ServiceDefaults & OpenTelemetry (true | false, default: false)
+      --template-source    Optional local directory or NuGet source for solution templates
+      --template-version   Optional template package version override
 
    generate, g:
-      entity, e     To indicate scaffolding of an entity, enter Entity name and Id type (default: Guid)
-         property, p   To indicate scaffolding of a property, enter Entity name, Property name, Property datatype. To remove, add --remove flag
-         relation, r   To indicate scaffolding of a relation, enter reference Entity name, child Entity name, ForeignKey datatype. To remove, add --remove flag
-      --mapper      Select the mapper package (allowed packages are Mapster | AutoMapper, default: AutoMapper)
-      --no-service  Skip generating the entity service and API controller
-      --no-api      Skip generating the API controller
-      --methods     Comma-separated CRUD methods to generate (getAll,select,find,add,update,delete | none)
+      entity, e            Scaffold an entity: <EntityName> <PkType> (default: Guid)
+      property, p          Add/remove a property: <EntityName> <PropertyName> <DataType> [--remove]
+      relation, r          Add/remove a 1:N relation: <ParentEntity> <ChildEntity> <ForeignKey> <FkType> [--remove]
+      --mapper             Mapper package (Mapster | AutoMapper)
+      --split-partial      Write generated code to *.g.cs and preserve user-owned *.cs stubs
+      --no-service         Skip generating the entity service and API controller
+      --no-api             Skip generating the API controller
+      --methods            Comma-separated CRUD methods (getAll,select,find,add,update,delete | none)
 
 EXAMPLES:
    Create Solution:
-      mma new MySolutionName --mapper Mapster
-      mma n MySolutionName --mapper AutoMapper
+      mma new MySolutionName --mapper Mapster --frontend both --aspire
+      mma n MySolutionName --mapper AutoMapper --frontend none
 
-   Generate Entity:
-      mma generate entity MyEntity long --mapper Mapster
-      mma g e MyEntity long --mapper Mapster
+   Generate Entity (with dry-run JSON & partial split):
+      mma g e Order Guid --mapper Mapster --split-partial --dry-run --json
 
-   Generate Property:
-      mma generate property MyEntity MyProperty long
-      mma g p MyEntity MyProperty long --remove
+   Generate Property / Relation:
+      mma g p Order TotalAmount decimal
+      mma g r Customer Order CustomerId Guid
 
-   Generate Relation:
-      mma generate relation MyParentEntity MyChildEntity ForeignKeyProperty
-      mma g r MyParentEntity MyChildEntity ForeignKeyProperty --remove
+   Validate Schema / Start MCP Server:
+      mma schema validate --json
+      mma mcp --path .
 
 GLOBAL OPTIONS:
+   --json         Emit a single structured JSON envelope on stdout
+   --dry-run      Preview file changes and unified diffs without writing to disk
    --help, -h     Show help
    --version, -v  Print the version
 

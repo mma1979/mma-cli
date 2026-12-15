@@ -1,5 +1,6 @@
 using Mma.Cli.Shared.Builders;
 using Mma.Cli.Shared.Consts;
+using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
 using Mma.Cli.Shared.IO;
 using Mma.Cli.Shared.Reporting;
@@ -18,7 +19,7 @@ public sealed class MmaMcpServer
 
     public MmaMcpServer(
         string? defaultSolutionPath = null,
-        string serverVersion = "10.4.0",
+        string serverVersion = "11.0.0",
         bool noLocalDb = false,
         Func<JsonElement, bool, CancellationToken, Task<object>>? introspectHandler = null)
     {
@@ -125,6 +126,8 @@ public sealed class MmaMcpServer
             ? argsEl
             : default;
 
+        using var callJsonScope = CliOutputContext.BeginJsonScope();
+
         try
         {
             object payload = toolName switch
@@ -148,6 +151,30 @@ public sealed class MmaMcpServer
                     }
                 },
                 ["isError"] = false
+            });
+        }
+        catch (MmaCliException ex)
+        {
+            var errPayload = JsonSerializer.Serialize(
+                new
+                {
+                    ok = false,
+                    code = ex.Code,
+                    error = ex.Message,
+                    hint = CliOutputContext.ResolveErrorHint(ex.Code)
+                },
+                CliOutputContext.SerializerOptions);
+            return CreateResult(id, new JsonObject
+            {
+                ["content"] = new JsonArray
+                {
+                    new JsonObject
+                    {
+                        ["type"] = "text",
+                        ["text"] = errPayload
+                    }
+                },
+                ["isError"] = true
             });
         }
         catch (Exception ex)
@@ -317,54 +344,63 @@ public sealed class MmaMcpServer
             ? el.GetBoolean()
             : defaultValue;
 
-    private static JsonArray BuildToolDefinitions() =>
-    [
-        new JsonObject
+    private JsonArray BuildToolDefinitions()
+    {
+        var tools = new JsonArray
         {
-            ["name"] = "schema_inspect",
-            ["description"] = "Inspect an MMA solution's .mma/schema.json, detect mapper (AutoMapper or Mapster), and return validation issues.",
-            ["inputSchema"] = new JsonObject
+            new JsonObject
             {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
+                ["name"] = "schema_inspect",
+                ["description"] = "Inspect an MMA solution's .mma/schema.json, detect mapper (AutoMapper or Mapster), and return validation issues.",
+                ["inputSchema"] = new JsonObject
                 {
-                    ["solutionPath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to the MMA solution directory (defaults to server cwd)." }
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject
+                    {
+                        ["solutionPath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to the MMA solution directory (defaults to server cwd)." }
+                    }
                 }
-            }
-        },
-        new JsonObject
-        {
-            ["name"] = "schema_diff_preview",
-            ["description"] = "Preview deterministic code generation (add_entity, add_property, add_relation) with unified diffs without modifying any files on disk.",
-            ["inputSchema"] = BuildCodeGenInputSchema()
-        },
-        new JsonObject
-        {
-            ["name"] = "codegen_apply",
-            ["description"] = "Apply deterministic Roslyn-backed code generation (add_entity, add_property, add_relation) to an MMA solution.",
-            ["inputSchema"] = BuildCodeGenInputSchema()
-        },
-        new JsonObject
-        {
-            ["name"] = "db_introspect",
-            ["description"] = "Perform read-only schema introspection against PostgreSQL, MySQL, or SQL Server guarded by SSRF policy.",
-            ["inputSchema"] = new JsonObject
+            },
+            new JsonObject
             {
-                ["type"] = "object",
-                ["required"] = new JsonArray { "provider", "host", "database" },
-                ["properties"] = new JsonObject
-                {
-                    ["provider"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray { "mssql", "postgresql", "mysql" } },
-                    ["host"] = new JsonObject { ["type"] = "string" },
-                    ["port"] = new JsonObject { ["type"] = "integer" },
-                    ["database"] = new JsonObject { ["type"] = "string" },
-                    ["username"] = new JsonObject { ["type"] = "string" },
-                    ["password"] = new JsonObject { ["type"] = "string" },
-                    ["excludeMmaSystemTables"] = new JsonObject { ["type"] = "boolean" }
-                }
+                ["name"] = "schema_diff_preview",
+                ["description"] = "Preview deterministic code generation (add_entity, add_property, add_relation) with unified diffs without modifying any files on disk.",
+                ["inputSchema"] = BuildCodeGenInputSchema()
+            },
+            new JsonObject
+            {
+                ["name"] = "codegen_apply",
+                ["description"] = "Apply deterministic Roslyn-backed code generation (add_entity, add_property, add_relation) to an MMA solution.",
+                ["inputSchema"] = BuildCodeGenInputSchema()
             }
+        };
+
+        if (_introspectHandler is not null)
+        {
+            tools.Add(new JsonObject
+            {
+                ["name"] = "db_introspect",
+                ["description"] = "Perform read-only schema introspection against PostgreSQL, MySQL, or SQL Server guarded by SSRF policy.",
+                ["inputSchema"] = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["required"] = new JsonArray { "provider", "host", "database" },
+                    ["properties"] = new JsonObject
+                    {
+                        ["provider"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray { "mssql", "postgresql", "mysql" } },
+                        ["host"] = new JsonObject { ["type"] = "string" },
+                        ["port"] = new JsonObject { ["type"] = "integer" },
+                        ["database"] = new JsonObject { ["type"] = "string" },
+                        ["username"] = new JsonObject { ["type"] = "string" },
+                        ["password"] = new JsonObject { ["type"] = "string" },
+                        ["excludeMmaSystemTables"] = new JsonObject { ["type"] = "boolean" }
+                    }
+                }
+            });
         }
-    ];
+
+        return tools;
+    }
 
     private static JsonObject BuildCodeGenInputSchema() => new()
     {

@@ -46,22 +46,29 @@ public sealed class MmaMcpServerTests : IDisposable
     }
 
     [Fact]
-    public async Task ToolsList_ExposesExactlyFourConsolidatedTools()
+    public async Task ToolsList_OmitsDbIntrospectWithoutHandler_AndIncludesItWithHandler()
     {
-        var server = new MmaMcpServer(_slnDir, "10.4.0");
-        var resp = await server.HandleMessageAsync("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", TestContext.Current.CancellationToken);
+        var serverWithoutHandler = new MmaMcpServer(_slnDir, "11.0.0");
+        var resp3 = await serverWithoutHandler.HandleMessageAsync("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", TestContext.Current.CancellationToken);
 
-        Assert.NotNull(resp);
-        var tools = resp!["result"]!["tools"]!.AsArray();
-        Assert.Equal(4, tools.Count);
-        var names = tools.Select(t => t!["name"]!.GetValue<string>()).ToArray();
-        Assert.Equal(["schema_inspect", "schema_diff_preview", "codegen_apply", "db_introspect"], names);
+        Assert.NotNull(resp3);
+        var tools3 = resp3!["result"]!["tools"]!.AsArray();
+        Assert.Equal(3, tools3.Count);
+        Assert.Equal(["schema_inspect", "schema_diff_preview", "codegen_apply"], tools3.Select(t => t!["name"]!.GetValue<string>()).ToArray());
+
+        var serverWithHandler = new MmaMcpServer(_slnDir, "11.0.0", introspectHandler: (_, _, _) => Task.FromResult<object>(new { ok = true }));
+        var resp4 = await serverWithHandler.HandleMessageAsync("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""", TestContext.Current.CancellationToken);
+
+        Assert.NotNull(resp4);
+        var tools4 = resp4!["result"]!["tools"]!.AsArray();
+        Assert.Equal(4, tools4.Count);
+        Assert.Equal(["schema_inspect", "schema_diff_preview", "codegen_apply", "db_introspect"], tools4.Select(t => t!["name"]!.GetValue<string>()).ToArray());
     }
 
     [Fact]
     public async Task SchemaInspect_DiffPreview_AndCodeGenApply_WorkEndToEndOverStdio()
     {
-        var server = new MmaMcpServer(_slnDir, "10.4.0");
+        var server = new MmaMcpServer(_slnDir, "11.0.0");
 
         // 1. Inspect
         var inspectResp = await server.HandleMessageAsync(
@@ -76,19 +83,50 @@ public sealed class MmaMcpServerTests : IDisposable
         Assert.False(previewResp!["result"]!["isError"]!.GetValue<bool>());
         Assert.False(File.Exists(Path.Combine(_slnDir, "Acme.McpDemo.Core", "Database", "Tables", "Order.g.cs")));
 
-        // 3. Apply writes Order.g.cs + Order.cs
+        // 3. Apply writes Order.g.cs + Order.cs and Customer.g.cs + Customer.cs
         var applyResp = await server.HandleMessageAsync(
             """{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"codegen_apply","arguments":{"action":"add_entity","entityName":"Order","splitPartial":true}}}""",
             TestContext.Current.CancellationToken);
         Assert.False(applyResp!["result"]!["isError"]!.GetValue<bool>());
         Assert.True(File.Exists(Path.Combine(_slnDir, "Acme.McpDemo.Core", "Database", "Tables", "Order.g.cs")));
         Assert.True(File.Exists(Path.Combine(_slnDir, "Acme.McpDemo.Core", "Database", "Tables", "Order.cs")));
+
+        var applyCustomer = await server.HandleMessageAsync(
+            """{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"codegen_apply","arguments":{"action":"add_entity","entityName":"Customer","splitPartial":true}}}""",
+            TestContext.Current.CancellationToken);
+        Assert.False(applyCustomer!["result"]!["isError"]!.GetValue<bool>());
+
+        // 4. Add relation in --split-partial mode updates CustomerConfig.g.cs without throwing
+        var relResp = await server.HandleMessageAsync(
+            """{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"codegen_apply","arguments":{"action":"add_relation","parentEntity":"Customer","childEntity":"Order","foreignKey":"CustomerId","fkDataType":"Guid"}}}""",
+            TestContext.Current.CancellationToken);
+        Assert.False(relResp!["result"]!["isError"]!.GetValue<bool>());
+        var customerConfigG = File.ReadAllText(Path.Combine(_slnDir, "Acme.McpDemo.EntityFramework", "EntityConfigurations", "CustomerConfig.g.cs"));
+        Assert.Contains("HasForeignKey(e => e.CustomerId)", customerConfigG);
+    }
+
+    [Fact]
+    public async Task CodeGenApply_PreservesMmaCliExceptionCodeAndRecoveryHint()
+    {
+        var emptyDir = Path.Combine(_tempRoot, "not-a-solution");
+        Directory.CreateDirectory(emptyDir);
+        var server = new MmaMcpServer(emptyDir, "11.0.0");
+
+        var resp = await server.HandleMessageAsync(
+            """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"codegen_apply","arguments":{"action":"add_entity","entityName":"Order"}}}""",
+            TestContext.Current.CancellationToken);
+
+        Assert.True(resp!["result"]!["isError"]!.GetValue<bool>());
+        var text = resp["result"]!["content"]![0]!["text"]!.GetValue<string>();
+        using var errDoc = JsonDocument.Parse(text);
+        Assert.Equal("invalid_solution_path", errDoc.RootElement.GetProperty("code").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(errDoc.RootElement.GetProperty("hint").GetString()));
     }
 
     [Fact]
     public async Task DbIntrospect_BlocksCloudMetadataIp_AndRespectsNoLocalDb()
     {
-        var server = new MmaMcpServer(_slnDir, "10.4.0", noLocalDb: true);
+        var server = new MmaMcpServer(_slnDir, "11.0.0", noLocalDb: true);
 
         var metadataResp = await server.HandleMessageAsync(
             """{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"db_introspect","arguments":{"provider":"mssql","host":"169.254.169.254","database":"master"}}}""",
