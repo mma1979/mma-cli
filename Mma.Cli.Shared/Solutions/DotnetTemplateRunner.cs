@@ -101,10 +101,18 @@ public sealed class DotnetTemplateRunner : IDotnetTemplateRunner
         return await ExecuteDotnetAsync(args, cancellationToken);
     }
 
+    public Task<TemplateCommandResult> InstantiateAsync(
+        string shortName,
+        string solutionName,
+        string outputDirectory,
+        CancellationToken cancellationToken = default) =>
+        InstantiateAsync(shortName, solutionName, outputDirectory, templateArgs: null, cancellationToken);
+
     public async Task<TemplateCommandResult> InstantiateAsync(
         string shortName,
         string solutionName,
         string outputDirectory,
+        IReadOnlyDictionary<string, string>? templateArgs,
         CancellationToken cancellationToken = default)
     {
         var args = new List<string>
@@ -116,6 +124,17 @@ public sealed class DotnetTemplateRunner : IDotnetTemplateRunner
             "-o",
             outputDirectory
         };
+        if (templateArgs is not null)
+        {
+            foreach (var kv in templateArgs)
+            {
+                if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+                {
+                    args.Add($"--{kv.Key.TrimStart('-')}");
+                    args.Add(kv.Value.Trim());
+                }
+            }
+        }
         AppendCustomHive(args);
 
         return await ExecuteDotnetAsync(args, cancellationToken);

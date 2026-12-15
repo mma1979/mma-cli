@@ -12,5 +12,7 @@
         public const string JsonFlag = "--json";
         public const string DryRunFlag = "--dry-run";
         public const string SplitPartialFlag = "--split-partial";
+        public const string FrontendFlag = "--frontend";
+        public const string AspireFlag = "--aspire";
     }
 }

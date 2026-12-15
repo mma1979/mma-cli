@@ -23,4 +23,12 @@ public interface IDotnetTemplateRunner
         string solutionName,
         string outputDirectory,
         CancellationToken cancellationToken = default);
+
+    Task<TemplateCommandResult> InstantiateAsync(
+        string shortName,
+        string solutionName,
+        string outputDirectory,
+        IReadOnlyDictionary<string, string>? templateArgs,
+        CancellationToken cancellationToken = default) =>
+        InstantiateAsync(shortName, solutionName, outputDirectory, cancellationToken);
 }

@@ -17,6 +17,8 @@ namespace Mma.Cli.Shared.Builders
         public string Mapper { get; private set; } = Mappers.AutoMapper;
         public string? TemplateSource { get; private set; }
         public string? TemplateVersion { get; private set; }
+        public string? Frontend { get; private set; }
+        public bool Aspire { get; private set; }
 
         public SolutionBuilder(string solutionName)
         {
@@ -57,12 +59,18 @@ namespace Mma.Cli.Shared.Builders
 
             var templateSource = GetFlagValue(args, Flags.TemplateSourceFlag);
             var templateVersion = GetFlagValue(args, Flags.TemplateVersionFlag);
+            var frontend = GetFlagValue(args, Flags.FrontendFlag);
+            var aspireValue = GetFlagValue(args, Flags.AspireFlag);
+            var aspire = args.Any(a => string.Equals(a, Flags.AspireFlag, StringComparison.OrdinalIgnoreCase))
+                         && !string.Equals(aspireValue, "false", StringComparison.OrdinalIgnoreCase);
 
             return new SolutionBuilder(solutionName)
             {
                 Mapper = mapper,
                 TemplateSource = templateSource,
-                TemplateVersion = templateVersion
+                TemplateVersion = templateVersion,
+                Frontend = frontend,
+                Aspire = aspire
             };
         }
 
@@ -140,11 +148,28 @@ namespace Mma.Cli.Shared.Builders
                 }
             }
 
-            var scaffoldResult = await templateRunner.InstantiateAsync(
-                descriptor.ShortName,
-                SolutionName,
-                SolutionPath,
-                cancellationToken);
+            var templateArgs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrWhiteSpace(Frontend))
+            {
+                templateArgs["frontend"] = Frontend.Trim();
+            }
+            if (Aspire)
+            {
+                templateArgs["aspire"] = "true";
+            }
+
+            var scaffoldResult = templateArgs.Count > 0
+                ? await templateRunner.InstantiateAsync(
+                    descriptor.ShortName,
+                    SolutionName,
+                    SolutionPath,
+                    templateArgs,
+                    cancellationToken)
+                : await templateRunner.InstantiateAsync(
+                    descriptor.ShortName,
+                    SolutionName,
+                    SolutionPath,
+                    cancellationToken);
 
             if (!scaffoldResult.Succeeded)
             {
