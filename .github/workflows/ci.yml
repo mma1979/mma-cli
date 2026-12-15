@@ -1,11 +1,18 @@
-name: CI — Build, Test, and Audit MMA CLI
+name: CI — Build, Test, Audit, and Publish MMA CLI
 
 on:
   pull_request:
     branches: [ main, mma-cli-10, v11 ]
   push:
     branches: [ main, mma-cli-10, v11 ]
+    tags:
+      - 'v*'
   workflow_dispatch:
+    inputs:
+      package_version:
+        description: 'Optional NuGet package version override (e.g. 11.0.0)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -34,6 +41,16 @@ jobs:
         with:
           dotnet-version: '11.0.x'
 
+      - name: Determine package version
+        id: version
+        shell: pwsh
+        run: |
+          $ver = "${{ github.event.inputs.package_version }}"
+          if ([string]::IsNullOrWhiteSpace($ver) -and "${{ github.ref }}".StartsWith("refs/tags/v")) {
+            $ver = "${{ github.ref_name }}".Substring(1)
+          }
+          "package_version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
       - name: Build and type-check Mma.Cli.Web
         working-directory: Mma.Cli.Web
         run: |
@@ -42,7 +59,15 @@ jobs:
           npm run build
 
       - name: Build .NET solution
-        run: dotnet build Mma.Cli.sln -c Release --nologo
+        shell: pwsh
+        run: |
+          $buildArgs = @("build", "Mma.Cli.sln", "-c", "Release", "--nologo")
+          if (-not [string]::IsNullOrWhiteSpace("${{ steps.version.outputs.package_version }}")) {
+            $buildArgs += "-p:Version=${{ steps.version.outputs.package_version }}"
+            $buildArgs += "-p:PackageVersion=${{ steps.version.outputs.package_version }}"
+          }
+          & dotnet @buildArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Audit NuGet packages for vulnerabilities
         shell: pwsh
@@ -59,3 +84,57 @@ jobs:
 
       - name: Run Mma.Cli.Bff.Tests
         run: dotnet exec Mma.Cli.Bff.Tests/bin/Release/net11.0/Mma.Cli.Bff.Tests.dll
+
+      - name: Pack MMA CLI global tool
+        if: matrix.os == 'ubuntu-latest'
+        shell: pwsh
+        run: |
+          $packArgs = @("pack", "Mma.Cli.AppV4/Mma.Cli.AppV4.csproj", "-c", "Release", "--no-build", "--nologo", "-o", "artifacts/nupkg")
+          if (-not [string]::IsNullOrWhiteSpace("${{ steps.version.outputs.package_version }}")) {
+            $packArgs += "-p:PackageVersion=${{ steps.version.outputs.package_version }}"
+          }
+          & dotnet @packArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload MMA CLI NuGet package
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mma-cli-nupkg
+          path: artifacts/nupkg/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    name: Push MMA CLI Tool to NuGet.org
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download MMA CLI NuGet package
+        uses: actions/download-artifact@v4
+        with:
+          name: mma-cli-nupkg
+          path: artifacts/nupkg
+
+      - name: Setup .NET 11 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: NuGet Login (Trusted Publishing)
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: mma1979
+
+      - name: Push to NuGet.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "artifacts/nupkg/*.nupkg" \
+            --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
