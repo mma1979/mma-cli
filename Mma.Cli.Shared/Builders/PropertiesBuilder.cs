@@ -94,81 +94,16 @@ namespace Mma.Cli.Shared.Builders
         {
             var property = BuildProperty(false);
 
-            void UpdateModifyModel()
+            void EditModel(string modelSuffix)
             {
-                var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ModifyModel", FileWriter);
-
-                var lines = FileWriter.ReadAllLines(modelFilePath).ToList();
-                var index = Math.Max(0, lines.Count - 2);
-
-                lines.Insert(index, property);
-
-                FileWriter.WriteAllText(modelFilePath, string.Join('\n', lines));
+                var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, modelSuffix, FileWriter);
+                var source = FileWriter.ReadAllText(modelFilePath);
+                var updated = EntitySyntaxEditor.EditModelProperty(source, property, PropertyName, RemoveFlag);
+                FileWriter.WriteAllText(modelFilePath, updated);
             }
 
-            void UpdateReadModel()
-            {
-
-                var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ReadModel", FileWriter);
-
-                var lines = FileWriter.ReadAllLines(modelFilePath).ToList();
-                var index = Math.Max(0, lines.Count - 2);
-
-                lines.Insert(index, property);
-
-                FileWriter.WriteAllText(modelFilePath, string.Join('\n', lines));
-            }
-
-            void RemoveFromModifiyModel()
-            {
-                var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ModifyModel", FileWriter);
-
-                var lines = FileWriter.ReadAllLines(modelFilePath).ToList();
-                var legacyProperty = BuildProperty(false, includeDefaultInitializer: false);
-                var line = lines.FirstOrDefault(l => l.Contains(property))
-                    ?? lines.FirstOrDefault(l => l.Contains(legacyProperty));
-                var index = line is null ? -1 : lines.IndexOf(line);
-                if (index < 0)
-                {
-                    return;
-                }
-
-                lines.RemoveAt(index);
-
-                FileWriter.WriteAllText(modelFilePath, string.Join('\n', lines));
-            }
-
-            void RemoveFromReadModel()
-            {
-
-                var readDtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ReadModel", FileWriter);
-
-                var lines = FileWriter.ReadAllLines(readDtoFilePath).ToList();
-                var legacyProperty = BuildProperty(false, includeDefaultInitializer: false);
-                var line = lines.FirstOrDefault(l => l.Contains(property))
-                    ?? lines.FirstOrDefault(l => l.Contains(legacyProperty));
-                var index = line is null ? -1 : lines.IndexOf(line);
-                if (index < 0)
-                {
-                    return;
-                }
-
-                lines.RemoveAt(index);
-
-                FileWriter.WriteAllText(readDtoFilePath, string.Join('\n', lines));
-            }
-
-            if (RemoveFlag)
-            {
-                RemoveFromModifiyModel();
-                RemoveFromReadModel();
-            }
-            else
-            {
-                UpdateModifyModel();
-                UpdateReadModel();
-            }
-
+            EditModel("ModifyModel");
+            EditModel("ReadModel");
 
             return this;
         }

@@ -3,7 +3,7 @@ using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
 using Mma.Cli.Shared.Solutions;
 
-using Newtonsoft.Json;
+using System.Text.Json;
 
 using System.Text;
 
@@ -204,7 +204,7 @@ namespace Mma.Cli.Shared.Builders
             };
 
             using StreamWriter writer = new(Path.Combine(mmaDir.FullName, "project.mma"), false, Encoding.UTF8);
-            writer.Write(JsonConvert.SerializeObject(p));
+            writer.Write(JsonSerializer.Serialize(p));
             writer.Flush();
             writer.Close();
 

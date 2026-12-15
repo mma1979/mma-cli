@@ -139,5 +139,31 @@ public sealed class MmaMcpServerTests : IDisposable
             TestContext.Current.CancellationToken);
         Assert.True(loopbackResp!["result"]!["isError"]!.GetValue<bool>());
         Assert.Contains("--no-local-db", loopbackResp["result"]!["content"]![0]!["text"]!.GetValue<string>());
+
+        var mappedMetadataResp = await server.HandleMessageAsync(
+            """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"db_introspect","arguments":{"provider":"postgresql","host":"::ffff:169.254.169.254","database":"postgres"}}}""",
+            TestContext.Current.CancellationToken);
+        Assert.True(mappedMetadataResp!["result"]!["isError"]!.GetValue<bool>());
+        Assert.Contains("SSRF", mappedMetadataResp["result"]!["content"]![0]!["text"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ResourcesListAndRead_ExposeSchemaAndConventions()
+    {
+        var server = new MmaMcpServer(_slnDir, "11.0.0");
+
+        var listResp = await server.HandleMessageAsync(
+            """{"jsonrpc":"2.0","id":8,"method":"resources/list"}""",
+            TestContext.Current.CancellationToken);
+        var resources = listResp!["result"]!["resources"]!.AsArray();
+        Assert.Equal(2, resources.Count);
+        Assert.Equal(["mma://schema", "mma://conventions"], resources.Select(r => r!["uri"]!.GetValue<string>()).ToArray());
+
+        var readResp = await server.HandleMessageAsync(
+            """{"jsonrpc":"2.0","id":9,"method":"resources/read","params":{"uri":"mma://conventions"}}""",
+            TestContext.Current.CancellationToken);
+        var contentText = readResp!["result"]!["contents"]![0]!["text"]!.GetValue<string>();
+        Assert.Contains("Mapster", contentText);
+        Assert.Contains("*.g.cs", contentText);
     }
 }

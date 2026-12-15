@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Mma.Cli.Shared.Data;
 using Mma.Cli.Shared.Models;
 
-using Newtonsoft.Json;
+using System.Text.Json;
 
 using Xunit;
 
@@ -99,7 +99,7 @@ public sealed class ProjectDumperTests : IDisposable
         var dumpPath = Path.Combine(solutionDir, ".mma", "project.mma");
         Assert.True(File.Exists(dumpPath));
 
-        var dump = JsonConvert.DeserializeObject<ProjectDumpModel>(File.ReadAllText(dumpPath));
+        var dump = JsonSerializer.Deserialize<ProjectDumpModel>(File.ReadAllText(dumpPath), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
         Assert.NotNull(dump);
         Assert.NotNull(dump.Project);
         Assert.NotNull(dump.Entities);

@@ -87,124 +87,32 @@ namespace Mma.Cli.Shared.Builders
 
         public RelationsBuilder UpdateParentDtos()
         {
+            var childrenName = BuildHelper.GetSetName(ChiledEntity);
+            var navigation = BuildProperty(false, true, $"List<{ChiledEntity}>", childrenName);
+            var dtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ParentEntity, "ModifyModel", FileWriter);
+            var source = FileWriter.ReadAllText(dtoFilePath);
+            var updated = EntitySyntaxEditor.EditModelProperty(source, navigation, childrenName, RemoveFlag);
+            FileWriter.WriteAllText(dtoFilePath, updated);
 
-            var navigation = BuildProperty(false, true, $"List<{ChiledEntity}>", BuildHelper.GetSetName(ChiledEntity));
-
-            void UpdateModifiyDto()
-            {
-                var dtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ParentEntity, "ModifyModel", FileWriter);
-
-                var lines = FileWriter.ReadAllLines(dtoFilePath).ToList();
-                var index = Math.Max(0, lines.Count - 2);
-
-                lines.Insert(index, navigation);
-
-                FileWriter.WriteAllText(dtoFilePath, string.Join('\n', lines));
-            }
-
-            void RemoveFromModifiyDto()
-            {
-                var dtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ParentEntity, "ModifyModel", FileWriter);
-
-                var lines = FileWriter.ReadAllLines(dtoFilePath).ToList();
-                var navigation_line = lines.FirstOrDefault(l => l.Contains(navigation));
-                var navigation_index = navigation_line is null ? -1 : lines.IndexOf(navigation_line);
-                if (navigation_index < 0)
-                {
-                    return;
-                }
-
-                lines.RemoveAt(navigation_index);
-
-                FileWriter.WriteAllText(dtoFilePath, string.Join('\n', lines));
-            }
-
-            if (RemoveFlag)
-            {
-                RemoveFromModifiyDto();
-            }
-            else
-            {
-                UpdateModifiyDto();
-            }
             return this;
         }
+
         public RelationsBuilder UpdateChildDtos()
         {
             var navigation = BuildProperty(false, true, ParentEntity, ParentEntity);
-
             var foreignKey = BuildProperty(false, false, ForeignDataType, ForeignKey);
 
-            void UpdateModifiyDto()
-            {
-                var dtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ChiledEntity, "ModifyModel", FileWriter);
+            var modifyPath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ChiledEntity, "ModifyModel", FileWriter);
+            var modifySource = FileWriter.ReadAllText(modifyPath);
+            modifySource = EntitySyntaxEditor.EditModelProperty(modifySource, foreignKey, ForeignKey, RemoveFlag);
+            modifySource = EntitySyntaxEditor.EditModelProperty(modifySource, navigation, ParentEntity, RemoveFlag);
+            FileWriter.WriteAllText(modifyPath, modifySource);
 
-                var lines = FileWriter.ReadAllLines(dtoFilePath).ToList();
-                var index = Math.Max(0, lines.Count - 2);
+            var readPath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ChiledEntity, "ReadModel", FileWriter);
+            var readSource = FileWriter.ReadAllText(readPath);
+            readSource = EntitySyntaxEditor.EditModelProperty(readSource, foreignKey, ForeignKey, RemoveFlag);
+            FileWriter.WriteAllText(readPath, readSource);
 
-                lines.Insert(index, navigation);
-                lines.Insert(index, foreignKey);
-
-                FileWriter.WriteAllText(dtoFilePath, string.Join('\n', lines));
-            }
-            void UpdateReadDto()
-            {
-
-                var readDtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ChiledEntity, "ReadModel", FileWriter);
-
-                var lines = FileWriter.ReadAllLines(readDtoFilePath).ToList();
-                var index = Math.Max(0, lines.Count - 2);
-
-                lines.Insert(index, foreignKey);
-
-                FileWriter.WriteAllText(readDtoFilePath, string.Join('\n', lines));
-            }
-
-            void RemoveFromModifiyDto()
-            {
-                var dtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ChiledEntity, "ModifyModel", FileWriter);
-
-                var lines = FileWriter.ReadAllLines(dtoFilePath).ToList();
-                var line = lines.FirstOrDefault(l => l.Contains(foreignKey));
-                var index = line is null ? -1 : lines.IndexOf(line);
-                if (index < 0)
-                {
-                    return;
-                }
-
-                lines.RemoveRange(index, Math.Min(2, lines.Count - index));
-
-                FileWriter.WriteAllText(dtoFilePath, string.Join('\n', lines));
-            }
-            void RemoveFromReadDto()
-            {
-
-                var readDtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, ChiledEntity, "ReadModel", FileWriter);
-
-                var lines = FileWriter.ReadAllLines(readDtoFilePath).ToList();
-                var line = lines.FirstOrDefault(l => l.Contains(foreignKey));
-                var index = line is null ? -1 : lines.IndexOf(line);
-                if (index < 0)
-                {
-                    return;
-                }
-
-                lines.RemoveAt(index);
-
-                FileWriter.WriteAllText(readDtoFilePath, string.Join('\n', lines));
-            }
-
-
-            if (RemoveFlag)
-            {
-                RemoveFromModifiyDto();
-                RemoveFromReadDto();
-            }
-            else
-            {
-                UpdateModifiyDto();
-                UpdateReadDto();
-            }
             return this;
         }
 

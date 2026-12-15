@@ -195,10 +195,10 @@ namespace Mma.Cli.Shared.Helpers
             var modelsRoot = Path.Combine(projectsPath, $"{solutionName}.Core", "Models");
             var candidates = new List<string>
             {
-                Path.Combine(modelsRoot, entityName, $"{entityName}{modelSuffix}.cs"),
                 Path.Combine(modelsRoot, entityName, $"{entityName}{modelSuffix}.g.cs"),
-                Path.Combine(modelsRoot, $"{entityName}{modelSuffix}.cs"),
+                Path.Combine(modelsRoot, entityName, $"{entityName}{modelSuffix}.cs"),
                 Path.Combine(modelsRoot, $"{entityName}{modelSuffix}.g.cs"),
+                Path.Combine(modelsRoot, $"{entityName}{modelSuffix}.cs"),
             };
 
             if (string.Equals(modelSuffix, "ModifyModel", StringComparison.OrdinalIgnoreCase))

@@ -9,7 +9,7 @@ using Mma.Cli.Shared.Helpers;
 using Mma.Cli.Shared.Models;
 using Mma.Cli.Shared.Solutions;
 
-using Newtonsoft.Json;
+using System.Text.Json;
 
 using System.Text.RegularExpressions;
 
@@ -139,7 +139,7 @@ public sealed partial class ProjectService(
         if (File.Exists(legacyDumpPath))
         {
             var dumpText = await File.ReadAllTextAsync(legacyDumpPath, cancellationToken);
-            var dump = JsonConvert.DeserializeObject<ProjectDumpModel>(dumpText);
+            var dump = JsonSerializer.Deserialize<ProjectDumpModel>(dumpText, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
             if (dump?.Entities is { Count: > 0 })
             {
                 var entityIdMap = new Dictionary<int, int>();

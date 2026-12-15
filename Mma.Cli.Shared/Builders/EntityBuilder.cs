@@ -139,41 +139,45 @@ namespace Mma.Cli.Shared.Builders
 
         public EntityBuilder GenerateModels()
         {
-            var fileName = Mapper switch
-            {
-                Mappers.Mapster => $"{ComponentName}ModifyModel.g.cs",
-                _ => $"{ComponentName}ModifyModel.cs"
-            };
-            var path = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Models", ComponentName, fileName);
-            FileWriter.WriteAllText(
-                path,
-                (Mapper is Mappers.Mapster ? Templates.Mappster.ModifyModel.Template : Templates.AutoMapper.ModifyModel.Template)
-                    .Replace("$SolutionName", SolutionName)
-                    .Replace("$EntityName", ComponentName)
-                    .Replace("$PK", PkType));
+            var modelsDir = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Models", ComponentName);
+            var modifyContent = (Mapper is Mappers.Mapster ? Templates.Mappster.ModifyModel.Template : Templates.AutoMapper.ModifyModel.Template)
+                .Replace("$SolutionName", SolutionName)
+                .Replace("$EntityName", ComponentName)
+                .Replace("$PK", PkType);
+            var readContent = (Mapper is Mappers.Mapster ? Templates.Mappster.ReadModel.Template : Templates.AutoMapper.ReadModel.Template)
+                .Replace("$SolutionName", SolutionName)
+                .Replace("$EntityName", ComponentName)
+                .Replace("$PK", PkType);
 
-            void BuildReadModel()
+            if (SplitPartial)
             {
-                var readFileName = Mapper switch
-                {
-                    Mappers.Mapster => $"{ComponentName}ReadModel.g.cs",
-                    _ => $"{ComponentName}ReadModel.cs"
-                };
-                var readPath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Models", ComponentName, readFileName);
-                FileWriter.WriteAllText(
-                    readPath,
-                    (Mapper is Mappers.Mapster ? Templates.Mappster.ReadModel.Template : Templates.AutoMapper.ReadModel.Template)
-                        .Replace("$SolutionName", SolutionName)
-                        .Replace("$EntityName", ComponentName)
-                        .Replace("$PK", PkType));
+                WriteGeneratedClass(
+                    Path.Combine(modelsDir, $"{ComponentName}ModifyModel"),
+                    modifyContent,
+                    $"{SolutionName}.Core.Models.{ComponentName}",
+                    $"{ComponentName}ModifyModel");
+                WriteGeneratedClass(
+                    Path.Combine(modelsDir, $"{ComponentName}ReadModel"),
+                    readContent,
+                    $"{SolutionName}.Core.Models.{ComponentName}",
+                    $"{ComponentName}ReadModel");
             }
-            BuildReadModel();
+            else
+            {
+                var modifyFileName = Mapper is Mappers.Mapster ? $"{ComponentName}ModifyModel.g.cs" : $"{ComponentName}ModifyModel.cs";
+                var readFileName = Mapper is Mappers.Mapster ? $"{ComponentName}ReadModel.g.cs" : $"{ComponentName}ReadModel.cs";
+                FileWriter.WriteAllText(Path.Combine(modelsDir, modifyFileName), modifyContent);
+                FileWriter.WriteAllText(Path.Combine(modelsDir, readFileName), readContent);
+            }
+
             if (Mapper == Mappers.AutoMapper)
             {
-
                 BuildAutoMapperProfile();
             }
-
+            else if (Mapper == Mappers.Mapster)
+            {
+                BuildMapsterConfig();
+            }
 
             return this;
         }

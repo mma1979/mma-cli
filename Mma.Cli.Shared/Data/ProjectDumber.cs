@@ -2,7 +2,8 @@
 
 using Mma.Cli.Shared.Models;
 
-using Newtonsoft.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Mma.Cli.Shared.Data
 {
@@ -63,9 +64,9 @@ namespace Mma.Cli.Shared.Data
             };
 
 
-            var json = JsonConvert.SerializeObject(data, new JsonSerializerSettings
+            var json = JsonSerializer.Serialize(data, new JsonSerializerOptions
             {
-                ReferenceLoopHandling = ReferenceLoopHandling.Ignore
+                ReferenceHandler = ReferenceHandler.IgnoreCycles
             });
 
             var mmaDir = Directory.CreateDirectory(Path.Combine(solutionDir, ".mma"));
