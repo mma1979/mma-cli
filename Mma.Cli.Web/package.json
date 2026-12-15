@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "esbuild src/utils/studio.test.ts --bundle --platform=node --format=esm --outfile=.test-out/studio.test.mjs && node --test .test-out/studio.test.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

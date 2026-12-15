@@ -5,6 +5,8 @@ using Mma.Cli.Shared.Consts;
 using Mma.Cli.Shared.Data;
 using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
+using Mma.Cli.Shared.IO;
+using Mma.Cli.Shared.Reporting;
 
 namespace Mma.Cli.Bff.CodeGen;
 
@@ -24,11 +26,13 @@ public sealed record CodeGenPreviewDto(
     IReadOnlyList<PendingPropertyDto> PendingProperties,
     IReadOnlyList<PendingRelationDto> PendingRelations,
     IReadOnlyList<string> EquivalentCommands,
-    IReadOnlyList<PendingEntityDto>? PendingCodeGenUpdates = null);
+    IReadOnlyList<PendingEntityDto>? PendingCodeGenUpdates = null,
+    IReadOnlyList<FileChangeRecord>? FileDiffs = null);
 
 public sealed record CodeGenApplyRequest(
     bool RunEfMigration = false,
-    string? MigrationName = null);
+    string? MigrationName = null,
+    bool SplitPartial = false);
 
 public sealed record CodeGenStepLogDto(
     string Kind,
@@ -133,7 +137,68 @@ public sealed class MmaCodeGenOrchestrator(CliDbContext dbContext, IEfMigrationR
             commands.Add($"mma g r {rel.ParentEntity.EntityName} {rel.ChiledEntity.EntityName} {fkName} {rel.ParentEntity.PkType}");
         }
 
-        return new CodeGenPreviewDto(pendingEntities, pendingProperties, pendingRelations, commands, pendingCodeGenUpdates);
+        IReadOnlyList<FileChangeRecord>? fileDiffs = null;
+        if (Directory.Exists(project.Path) && (pendingEntities.Count > 0 || pendingProperties.Count > 0 || pendingRelations.Count > 0))
+        {
+            fileDiffs = TryComputeDryRunDiffs(project.Path, mapper, pendingEntities, pendingProperties, pendingRelations);
+        }
+
+        return new CodeGenPreviewDto(pendingEntities, pendingProperties, pendingRelations, commands, pendingCodeGenUpdates, fileDiffs);
+    }
+
+    private static IReadOnlyList<FileChangeRecord>? TryComputeDryRunDiffs(
+        string solutionPath,
+        string mapper,
+        IReadOnlyList<PendingEntityDto> pendingEntities,
+        IReadOnlyList<PendingPropertyDto> pendingProperties,
+        IReadOnlyList<PendingRelationDto> pendingRelations)
+    {
+        try
+        {
+            BuildHelper.CheckSolutionPath(solutionPath);
+            var dryRunWriter = new DryRunCodeGenFileWriter();
+
+            foreach (var entity in pendingEntities)
+            {
+                var args = new List<string> { "g", "e", entity.EntityName, entity.PkType, Flags.MapperFlag, mapper };
+                EntityBuilder.New(args.ToArray(), solutionPath)
+                    .WithFileWriter(dryRunWriter)
+                    .GenerateModels()
+                    .GenerateValidator()
+                    .GenerateEntity()
+                    .GenerateEntityConfig()
+                    .DbContextMapping()
+                    .GenerateService()
+                    .GenerateController();
+            }
+
+            foreach (var prop in pendingProperties)
+            {
+                PropertiesBuilder.New(["g", "p", prop.EntityName, prop.ColumnName, prop.DataType, prop.Nullable.ToString().ToLowerInvariant()], mapper, solutionPath)
+                    .WithFileWriter(dryRunWriter)
+                    .UpdateEntityModels()
+                    .UpdateEntity()
+                    .UpdateEntityConfig();
+            }
+
+            foreach (var rel in pendingRelations)
+            {
+                RelationsBuilder.New(["g", "r", rel.ParentEntity, rel.ChildEntity, rel.ForeignKey, rel.ForeignKeyType], solutionPath)
+                    .WithFileWriter(dryRunWriter)
+                    .UpdateParentDtos()
+                    .UpdateChildDtos()
+                    .UpdateParentEntity()
+                    .UpdateChildEntity()
+                    .UpdateParentEntityConfig();
+            }
+
+            return dryRunWriter.GetRecordedChanges();
+        }
+        catch
+        {
+            // Best-effort preview diffs: never fail preview if target solution directory is incomplete.
+            return null;
+        }
     }
 
     public async Task<CodeGenApplyResultDto> ApplyAsync(
@@ -176,6 +241,7 @@ public sealed class MmaCodeGenOrchestrator(CliDbContext dbContext, IEfMigrationR
                     entity.HasApi,
                     entity.ServiceMethods);
                 var args = new List<string> { "g", "e", entity.EntityName, entity.PkType, Flags.MapperFlag, mapper };
+                if (request.SplitPartial) args.Add(Flags.SplitPartialFlag);
                 args.AddRange(options.ToCliFlags());
 
                 EntityBuilder.New(args.ToArray(), project.Path)
@@ -211,6 +277,7 @@ public sealed class MmaCodeGenOrchestrator(CliDbContext dbContext, IEfMigrationR
                     entity.HasApi,
                     entity.ServiceMethods);
                 var args = new List<string> { "g", "e", entity.EntityName, entity.PkType, Flags.MapperFlag, mapper };
+                if (request.SplitPartial) args.Add(Flags.SplitPartialFlag);
                 args.AddRange(options.ToCliFlags());
 
                 var builder = EntityBuilder.New(args.ToArray(), project.Path)

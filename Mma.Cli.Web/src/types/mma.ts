@@ -91,12 +91,19 @@ export interface PendingRelation {
   foreignKeyType: string;
 }
 
+export interface FileChangeDiff {
+  path: string;
+  action: 'create' | 'update' | 'delete' | string;
+  unifiedDiff?: string | null;
+}
+
 export interface CodeGenPreview {
   pendingEntities: PendingEntity[];
   pendingCodeGenUpdates?: PendingEntity[];
   pendingProperties: PendingProperty[];
   pendingRelations: PendingRelation[];
   equivalentCommands: string[];
+  fileDiffs?: FileChangeDiff[] | null;
 }
 
 export interface CodeGenStepLog {
