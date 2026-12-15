@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
 using Mma.Cli.Bff.CodeGen;
+using Mma.Cli.Bff.Mcp;
 using Mma.Cli.Bff.Persistence;
 using Mma.Cli.Bff.Projects;
 using Mma.Cli.Bff.Security;
@@ -260,6 +261,8 @@ app.MapPost("/api/db/introspect", async (
         return Error(500, "internal_error", "Database introspection failed.");
     }
 });
+
+app.MapMcpEndpoints();
 
 app.MapMethods(
     "/api/{**path}",
