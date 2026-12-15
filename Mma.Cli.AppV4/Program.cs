@@ -1,14 +1,18 @@
-﻿using Mma.Cli.AppV4;
+using Mma.Cli.AppV4;
 using Mma.Cli.Shared.Builders;
 using Mma.Cli.Shared.Consts;
 using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
+using Mma.Cli.Shared.IO;
+using Mma.Cli.Shared.Reporting;
+using Mma.Cli.Shared.Schema;
 using Mma.Cli.Shared.Solutions;
 
 using Sharprompt;
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -25,10 +29,14 @@ public class Program
     {
         Console.CancelKeyPress += OnCancelKeyPress;
 
+        var effectiveArgs = CliOutputContext.StripGlobalFlags(args, out var isJson, out var isDryRun);
+        var commandLabel = effectiveArgs.Length > 0 ? string.Join(' ', effectiveArgs.Take(2)) : "interactive";
+        using var jsonScope = isJson ? CliOutputContext.BeginJsonScope() : null;
+
         try
         {
-            return args.Length > 0
-                ? await HandleCommandLineAsync(args)
+            return effectiveArgs.Length > 0
+                ? await HandleCommandLineAsync(effectiveArgs, isJson, isDryRun)
                 : await HandleInteractiveModeAsync();
         }
         catch (OperationCanceledException) when (ShutdownCts.IsCancellationRequested)
@@ -37,12 +45,42 @@ public class Program
         }
         catch (MmaCliException ex)
         {
-            Output.Error($"[{ex.Code}] {ex.Message}");
+            if (isJson)
+            {
+                Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                    Ok: false,
+                    Command: commandLabel,
+                    DryRun: isDryRun,
+                    SolutionPath: null,
+                    Mapper: null,
+                    Changes: [],
+                    Warnings: CliOutputContext.GetWarnings(),
+                    Error: new CliErrorRecord(ex.Code, ex.Message, CliOutputContext.ResolveErrorHint(ex.Code)))));
+            }
+            else
+            {
+                Output.Error($"[{ex.Code}] {ex.Message}");
+            }
             return ex.ExitCode;
         }
         catch (Exception ex)
         {
-            Output.Error($"An error occurred: {ex.Message}");
+            if (isJson)
+            {
+                Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                    Ok: false,
+                    Command: commandLabel,
+                    DryRun: isDryRun,
+                    SolutionPath: null,
+                    Mapper: null,
+                    Changes: [],
+                    Warnings: CliOutputContext.GetWarnings(),
+                    Error: new CliErrorRecord("unhandled_error", ex.Message))));
+            }
+            else
+            {
+                Output.Error($"An error occurred: {ex.Message}");
+            }
             return 1;
         }
         finally
@@ -60,55 +98,75 @@ public class Program
         }
     }
 
-    private static async Task<int> HandleCommandLineAsync(string[] args)
+    private static async Task<int> HandleCommandLineAsync(string[] args, bool isJson, bool isDryRun)
     {
         var command = args[0].ToLowerInvariant();
 
         return command switch
         {
-            CommandsFlags.New or CommandsFlags.NewShortHand => await HandleNewCommandAsync(args),
-            CommandsFlags.Generate or CommandsFlags.GenerateShortHand => HandleGenerateCommand(args),
+            CommandsFlags.New or CommandsFlags.NewShortHand => await HandleNewCommandAsync(args, isJson, isDryRun),
+            CommandsFlags.Generate or CommandsFlags.GenerateShortHand => HandleGenerateCommand(args, isJson, isDryRun),
             CommandsFlags.UI => await HandleUICommand(args),
-            CommandsFlags.Import => HandleImportCommand(args),
+            CommandsFlags.Import => HandleImportCommand(args, isJson),
+            CommandsFlags.Schema => HandleSchemaCommand(args, isJson),
             CommandsFlags.Help or CommandsFlags.HelpShortHand => HandleHelpCommand(),
-            CommandsFlags.Version or CommandsFlags.VersionShortHand => HandleVersionCommand(),
-            _ => HandleInvalidCommand()
+            CommandsFlags.Version or CommandsFlags.VersionShortHand => HandleVersionCommand(isJson),
+            _ => HandleInvalidCommand(isJson)
         };
     }
 
-    private static async Task<int> HandleNewCommandAsync(string[] args)
+    private static async Task<int> HandleNewCommandAsync(string[] args, bool isJson, bool isDryRun)
     {
-        var runner = new DotnetTemplateRunner();
-        var builder = SolutionBuilder.New(args).CreateSolutionDirectory();
-        await builder.ScaffoldFromTemplateAsync(runner, cancellationToken: ShutdownCts.Token);
-        builder.CreateMmaFolder();
+        var builder = SolutionBuilder.New(args);
+        if (!isDryRun)
+        {
+            var runner = new DotnetTemplateRunner();
+            builder.CreateSolutionDirectory();
+            await builder.ScaffoldFromTemplateAsync(runner, cancellationToken: ShutdownCts.Token);
+            builder.CreateMmaFolder();
+        }
 
-        Output.Success("Solution Created");
+        if (isJson)
+        {
+            Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                Ok: true,
+                Command: "new",
+                DryRun: isDryRun,
+                SolutionPath: builder.SolutionPath,
+                Mapper: builder.Mapper,
+                Changes: [],
+                Warnings: CliOutputContext.GetWarnings())));
+        }
+        else
+        {
+            Output.Success(isDryRun ? $"[dry-run] Would create solution '{builder.SolutionName}' ({builder.Mapper}) at '{builder.SolutionPath}'." : "Solution Created");
+        }
         return 0;
     }
 
-    private static int HandleGenerateCommand(string[] args)
+    private static int HandleGenerateCommand(string[] args, bool isJson, bool isDryRun)
     {
         if (args.Length < 2)
         {
-            Output.Error("Generate command requires a component type");
-            return -1;
+            throw new MmaCliException("invalid_arguments", "Generate command requires a component type (entity|property|relation).", exitCode: 2);
         }
 
         var component = args[1].ToLowerInvariant();
 
         return component switch
         {
-            ComponentFlags.Entity or ComponentFlags.EntityShortHand => HandleEntityGeneration(args),
-            ComponentFlags.Property or ComponentFlags.PropertyShortHand => HandlePropertyGeneration(args),
-            ComponentFlags.Relation or ComponentFlags.RelationShortHand => HandleRelationGeneration(args),
-            _ => HandleInvalidComponent()
+            ComponentFlags.Entity or ComponentFlags.EntityShortHand => HandleEntityGeneration(args, isJson, isDryRun),
+            ComponentFlags.Property or ComponentFlags.PropertyShortHand => HandlePropertyGeneration(args, isJson, isDryRun),
+            ComponentFlags.Relation or ComponentFlags.RelationShortHand => HandleRelationGeneration(args, isJson, isDryRun),
+            _ => HandleInvalidComponent(isJson)
         };
     }
 
-    private static int HandleEntityGeneration(string[] args)
+    private static int HandleEntityGeneration(string[] args, bool isJson, bool isDryRun)
     {
-        EntityBuilder.New(args)
+        ICodeGenFileWriter writer = isDryRun ? new DryRunCodeGenFileWriter() : new DiskCodeGenFileWriter();
+        var builder = EntityBuilder.New(args)
+            .WithFileWriter(writer)
             .GenerateModels()
             .GenerateValidator()
             .GenerateEntity()
@@ -117,46 +175,141 @@ public class Program
             .GenerateService()
             .GenerateController();
 
-        Output.Success("Entity files generated");
+        EmitCodeGenResult("generate entity", isJson, isDryRun, builder.SolutionPath, builder.Mapper, writer.GetRecordedChanges(), "Entity files generated");
         return 0;
     }
 
-    private static int HandlePropertyGeneration(string[] args)
+    private static int HandlePropertyGeneration(string[] args, bool isJson, bool isDryRun)
     {
-        try
-        {
-            PropertiesBuilder.New(args, BuildHelper.DetectMapper())
-                .UpdateEntityModels()
-                .UpdateEntity()
-                .UpdateEntityConfig();
+        ICodeGenFileWriter writer = isDryRun ? new DryRunCodeGenFileWriter() : new DiskCodeGenFileWriter();
+        var builder = PropertiesBuilder.New(args, BuildHelper.DetectMapper())
+            .WithFileWriter(writer)
+            .UpdateEntityModels()
+            .UpdateEntity()
+            .UpdateEntityConfig();
 
-            Output.Success("Property has been generated");
-            return 0;
-        }
-        catch (Exception ex)
-        {
-            Output.Error($"Property generation failed: {ex.Message}");
-            return -1;
-        }
+        EmitCodeGenResult("generate property", isJson, isDryRun, builder.SolutionPath, builder.Mapper, writer.GetRecordedChanges(), "Property has been generated");
+        return 0;
     }
 
-    private static int HandleRelationGeneration(string[] args)
+    private static int HandleRelationGeneration(string[] args, bool isJson, bool isDryRun)
     {
-        RelationsBuilder.New(args)
+        ICodeGenFileWriter writer = isDryRun ? new DryRunCodeGenFileWriter() : new DiskCodeGenFileWriter();
+        var builder = RelationsBuilder.New(args)
+            .WithFileWriter(writer)
             .UpdateParentDtos()
             .UpdateChildDtos()
             .UpdateParentEntity()
             .UpdateChildEntity()
             .UpdateParentEntityConfig();
 
-        Output.Success("Relation has been generated");
+        EmitCodeGenResult("generate relation", isJson, isDryRun, builder.SolutionPath, builder.Mapper, writer.GetRecordedChanges(), "Relation has been generated");
         return 0;
     }
 
-    private static int HandleImportCommand(string[] args)
+    private static void EmitCodeGenResult(
+        string command,
+        bool isJson,
+        bool isDryRun,
+        string solutionPath,
+        string mapper,
+        IReadOnlyList<FileChangeRecord> changes,
+        string successMessage)
     {
-        ImportFactory.New(args).Import();
+        if (isJson)
+        {
+            Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                Ok: true,
+                Command: command,
+                DryRun: isDryRun,
+                SolutionPath: solutionPath,
+                Mapper: mapper,
+                Changes: changes,
+                Warnings: CliOutputContext.GetWarnings())));
+            return;
+        }
+
+        if (isDryRun)
+        {
+            Output.Success($"[dry-run] {changes.Count} file(s) would be affected:");
+            foreach (var change in changes)
+            {
+                Output.Default($"  [{change.Action}] {change.Path}");
+            }
+            return;
+        }
+
+        Output.Success(successMessage);
+    }
+
+    private static int HandleImportCommand(string[] args, bool isJson)
+    {
+        var importer = ImportFactory.New(args).Import();
+        if (isJson)
+        {
+            Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                Ok: true,
+                Command: "import",
+                DryRun: false,
+                SolutionPath: importer.SolutionPath,
+                Mapper: null,
+                Changes: [],
+                Warnings: CliOutputContext.GetWarnings())));
+        }
         return 0;
+    }
+
+    private static int HandleSchemaCommand(string[] args, bool isJson)
+    {
+        if (args.Length < 2 || !string.Equals(args[1], "validate", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new MmaCliException("invalid_arguments", "Usage: mma schema validate [--path <dir>] [--json]", exitCode: 2);
+        }
+
+        var targetDir = Directory.GetCurrentDirectory();
+        for (int i = 2; i < args.Length; i++)
+        {
+            if (string.Equals(args[i], "--path", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                targetDir = Path.GetFullPath(args[++i]);
+            }
+        }
+
+        var schemaPath = Path.Combine(targetDir, ".mma", "schema.json");
+        var result = SchemaValidator.ValidateFile(schemaPath);
+
+        if (isJson)
+        {
+            Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                Ok: result.IsValid,
+                Command: "schema validate",
+                DryRun: false,
+                SolutionPath: targetDir,
+                Mapper: null,
+                Changes: [],
+                Warnings: result.Issues.Where(i => i.Severity == "warning").Select(i => $"[{i.Code}] {i.Path}: {i.Message}").ToArray(),
+                Error: result.IsValid ? null : new CliErrorRecord("schema_validation_failed", $"Schema validation failed with {result.Issues.Count(i => i.Severity == "error")} error(s).", CliOutputContext.ResolveErrorHint("schema_validation_failed")),
+                Data: result)));
+            return result.IsValid ? 0 : 2;
+        }
+
+        if (result.IsValid)
+        {
+            Output.Success($"Schema valid ({result.TableCount} tables, {result.RelationCount} relations): {schemaPath}");
+            foreach (var warning in result.Issues.Where(i => i.Severity == "warning"))
+            {
+                Output.Warning($"[{warning.Code}] {warning.Path}: {warning.Message}");
+            }
+            return 0;
+        }
+
+        Output.Error($"Schema validation failed for '{schemaPath}':");
+        foreach (var issue in result.Issues)
+        {
+            if (issue.Severity == "warning") Output.Warning($"[{issue.Code}] {issue.Path}: {issue.Message}");
+            else Output.Error($"[{issue.Code}] {issue.Path}: {issue.Message}");
+        }
+        return 2;
     }
 
     private static Task<int> HandleUICommand(string[] args) =>
@@ -168,8 +321,23 @@ public class Program
         return 0;
     }
 
-    private static int HandleVersionCommand()
+    private static int HandleVersionCommand(bool isJson)
     {
+        var cleanVersion = Version.Split('+')[0];
+        if (isJson)
+        {
+            Console.WriteLine(CliOutputContext.Serialize(new CliOutputEnvelope(
+                Ok: true,
+                Command: "version",
+                DryRun: false,
+                SolutionPath: null,
+                Mapper: null,
+                Changes: [],
+                Warnings: [],
+                Data: new { version = cleanVersion })));
+            return 0;
+        }
+
         Output.Success($"""
 .___  ___. .___  ___.      ___      
 |   \/   | |   \/   |     /   \     
@@ -178,20 +346,28 @@ public class Program
 |  |  |  | |  |  |  |  /  _____  \  
 |__|  |__| |__|  |__| /__/     \__\ 
 
-   mma {Version.Split('+')[0]}
+   mma {cleanVersion}
 """);
         return 0;
     }
 
-    private static int HandleInvalidCommand()
+    private static int HandleInvalidCommand(bool isJson)
     {
+        if (isJson)
+        {
+            throw new MmaCliException("invalid_command", "Invalid command. Run `mma --help` for usage.", exitCode: 2);
+        }
         Output.Error("Invalid Command");
         BuildHelper.Help(Version);
         return -1;
     }
 
-    private static int HandleInvalidComponent()
+    private static int HandleInvalidComponent(bool isJson)
     {
+        if (isJson)
+        {
+            throw new MmaCliException("invalid_component", "Invalid component. Expected entity|property|relation.", exitCode: 2);
+        }
         Output.Error("Invalid Component");
         BuildHelper.Help(Version);
         return -1;
@@ -208,7 +384,7 @@ public class Program
             Commands.NEW => await HandleInteractiveNewAsync(),
             Commands.GENERATE => HandleInteractiveGenerate(),
             Commands.UI => await HandleUICommand(["ui"]),
-            _ => HandleInvalidCommand()
+            _ => HandleInvalidCommand(false)
         };
     }
 

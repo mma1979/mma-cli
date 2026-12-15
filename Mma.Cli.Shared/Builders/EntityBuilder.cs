@@ -1,5 +1,6 @@
 ﻿using Mma.Cli.Shared.Consts;
 using Mma.Cli.Shared.Helpers;
+using Mma.Cli.Shared.IO;
 using Mma.Cli.Shared.Templates;
 using Mma.Cli.Shared.Templates.AutoMapper;
 using Mma.Cli.Shared.Templates.Mappster;
@@ -16,6 +17,7 @@ namespace Mma.Cli.Shared.Builders
         public string PkType { get; private set; } = "";
         public string Mapper { get; private set; } = "";
         public EntityCodeGenOptions CodeGenOptions { get; private set; } = EntityCodeGenOptions.Default;
+        public ICodeGenFileWriter FileWriter { get; private set; } = new DiskCodeGenFileWriter();
 
         public EntityBuilder()
         {
@@ -98,6 +100,12 @@ namespace Mma.Cli.Shared.Builders
             return this;
         }
 
+        public EntityBuilder WithFileWriter(ICodeGenFileWriter writer)
+        {
+            FileWriter = writer ?? new DiskCodeGenFileWriter();
+            return this;
+        }
+
 
         public EntityBuilder GenerateModels()
         {
@@ -107,36 +115,27 @@ namespace Mma.Cli.Shared.Builders
                 _ => $"{ComponentName}ModifyModel.cs"
             };
             var path = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Models", ComponentName, fileName);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-
-            using StreamWriter writer = new(path);
-            writer.Write(
-               (Mapper is Mappers.Mapster ? Templates.Mappster.ModifyModel.Template : Templates.AutoMapper.ModifyModel.Template)
+            FileWriter.WriteAllText(
+                path,
+                (Mapper is Mappers.Mapster ? Templates.Mappster.ModifyModel.Template : Templates.AutoMapper.ModifyModel.Template)
                     .Replace("$SolutionName", SolutionName)
                     .Replace("$EntityName", ComponentName)
-                    .Replace("$PK", PkType)
-            );
-            writer.Flush();
-            writer.Close();
+                    .Replace("$PK", PkType));
 
             void BuildReadModel()
             {
-                var fileName = Mapper switch
+                var readFileName = Mapper switch
                 {
                     Mappers.Mapster => $"{ComponentName}ReadModel.g.cs",
                     _ => $"{ComponentName}ReadModel.cs"
                 };
-                var path = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Models", ComponentName, fileName);
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                using StreamWriter writer = new(path);
-                writer.Write(
-                     (Mapper is Mappers.Mapster ? Templates.Mappster.ReadModel.Template : Templates.AutoMapper.ReadModel.Template)
+                var readPath = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Models", ComponentName, readFileName);
+                FileWriter.WriteAllText(
+                    readPath,
+                    (Mapper is Mappers.Mapster ? Templates.Mappster.ReadModel.Template : Templates.AutoMapper.ReadModel.Template)
                         .Replace("$SolutionName", SolutionName)
                         .Replace("$EntityName", ComponentName)
-                        .Replace("$PK", PkType)
-                );
-                writer.Flush();
-                writer.Close();
+                        .Replace("$PK", PkType));
             }
             BuildReadModel();
             if (Mapper == Mappers.AutoMapper)
@@ -152,21 +151,7 @@ namespace Mma.Cli.Shared.Builders
         private void BuildAutoMapperProfile()
         {
             var path = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "MappingProfile.cs");
-            List<string> ReadLines()
-            {
-
-                using StreamReader sr = new(path);
-                var lines = new List<string>();
-                while (true)
-                {
-                    var line = sr.ReadLine();
-                    if (line is null) break;
-                    lines.Add(line);
-                }
-                sr.Close();
-
-                return lines;
-            }
+            List<string> ReadLines() => FileWriter.ReadAllLines(path).ToList();
 
             void InsertAutoMapperConfig(List<string> ls)
             {
@@ -197,16 +182,8 @@ namespace Mma.Cli.Shared.Builders
                         .Replace("$EntityName", ComponentName));
             }
 
-            void RewriteAutoMapperProfile(List<string> ls)
-            {
-
-
-                var content = string.Join('\n', ls);
-                using StreamWriter sw = new(path);
-                sw.Write(content);
-                sw.Flush();
-                sw.Close();
-            }
+            void RewriteAutoMapperProfile(List<string> ls) =>
+                FileWriter.WriteAllText(path, string.Join('\n', ls));
 
             var lines = ReadLines();
             BuildHelper.EnsureUsingDirective(lines, $"using {SolutionName}.Core.Database.Tables;");
@@ -219,16 +196,11 @@ namespace Mma.Cli.Shared.Builders
         public EntityBuilder GenerateValidator()
         {
             var path = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Validations", $"{ComponentName}Validator.cs");
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-
-            using StreamWriter writer = new(path);
-            writer.Write(
+            FileWriter.WriteAllText(
+                path,
                 Validator.Template
                     .Replace("$SolutionName", SolutionName)
-                    .Replace("$EntityName", ComponentName)
-            );
-            writer.Flush();
-            writer.Close();
+                    .Replace("$EntityName", ComponentName));
 
             return this;
         }
@@ -236,7 +208,6 @@ namespace Mma.Cli.Shared.Builders
         public EntityBuilder GenerateEntity()
         {
             var path = Path.Combine(ProjectsPath, $"{SolutionName}.Core", "Database", "Tables", $"{ComponentName}.cs");
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
             var template = Mapper switch
             {
@@ -244,36 +215,27 @@ namespace Mma.Cli.Shared.Builders
                 _ => Templates.AutoMapper.Entity.Template
             };
 
-            using StreamWriter writer = new(path);
-            writer.Write(
+            FileWriter.WriteAllText(
+                path,
                 template
                     .Replace("$SolutionName", SolutionName)
                     .Replace("$EntityName", ComponentName)
-                    .Replace("$PK", PkType)
-            );
-            writer.Flush();
-            writer.Close();
+                    .Replace("$PK", PkType));
 
             return this;
         }
 
         public EntityBuilder GenerateEntityConfig()
         {
-
             var path = Path.Combine(ProjectsPath, $"{SolutionName}.EntityFramework", "EntityConfigurations", $"{ComponentName}Config.cs");
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-
             var entitySetName = BuildHelper.GetSetName(ComponentName);
 
-            using StreamWriter writer = new(path);
-            writer.Write(
+            FileWriter.WriteAllText(
+                path,
                 (Mapper is Mappers.Mapster ? MappsterEntityConfig.Template : EntityConfig.Template)
                     .Replace("$SolutionName", SolutionName)
                     .Replace("$EntityName", ComponentName)
-                    .Replace("$EntitySetName", entitySetName)
-            );
-            writer.Flush();
-            writer.Close();
+                    .Replace("$EntitySetName", entitySetName));
 
             return this;
         }
@@ -283,21 +245,7 @@ namespace Mma.Cli.Shared.Builders
         {
             var path = Path.Combine(ProjectsPath, $"{SolutionName}.EntityFramework", "ApplicationDbContext.cs");
 
-            List<string> ReadLines()
-            {
-
-                using StreamReader sr = new(path);
-                var lines = new List<string>();
-                while (true)
-                {
-                    var line = sr.ReadLine();
-                    if (line is null) break;
-                    lines.Add(line);
-                }
-                sr.Close();
-
-                return lines;
-            }
+            List<string> ReadLines() => FileWriter.ReadAllLines(path).ToList();
 
             void InsertDbSetEntry(List<string> ls, string setName)
             {
@@ -343,14 +291,8 @@ namespace Mma.Cli.Shared.Builders
                         .Replace("$EntityName", ComponentName));
             }
 
-            void RewriteApplicationDbContext(List<string> ls)
-            {
-                var content = string.Join('\n', ls);
-                using StreamWriter sw = new(path);
-                sw.Write(content);
-                sw.Flush();
-                sw.Close();
-            }
+            void RewriteApplicationDbContext(List<string> ls) =>
+                FileWriter.WriteAllText(path, string.Join('\n', ls));
 
             var entitySetName = BuildHelper.GetSetName(ComponentName);
             var lines = ReadLines();
@@ -371,7 +313,6 @@ namespace Mma.Cli.Shared.Builders
             if (!generate) return this;
 
             var path = Path.Combine(ProjectsPath, $"{SolutionName}.Services", $"{ComponentName}Service.cs");
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
             var entitySetName = BuildHelper.GetSetName(ComponentName);
             var entityNameVar = $"{ComponentName[0].ToString().ToLower()}{ComponentName.AsSpan(1).ToString()}";
@@ -382,17 +323,14 @@ namespace Mma.Cli.Shared.Builders
                 _ => Templates.AutoMapper.Service.Render(CodeGenOptions)
             };
 
-            using StreamWriter writer = new(path);
-            writer.Write(
+            FileWriter.WriteAllText(
+                path,
                 template
                     .Replace("$SolutionName", SolutionName)
                     .Replace("$EntityName", ComponentName)
                     .Replace("$EntityVarName", entityNameVar)
                     .Replace("$EntitySetName", entitySetName)
-                    .Replace("$PK", PkType)
-            );
-            writer.Flush();
-            writer.Close();
+                    .Replace("$PK", PkType));
 
             RegisterServiceInDi();
 
@@ -402,14 +340,14 @@ namespace Mma.Cli.Shared.Builders
         private void RegisterServiceInDi()
         {
             var servicesDiPath = Path.Combine(ProjectsPath, $"{SolutionName}.Services", "ServicesDI.cs");
-            if (!File.Exists(servicesDiPath))
+            if (!FileWriter.FileExists(servicesDiPath))
             {
                 return;
             }
 
             var serviceTypeName = $"{ComponentName}Service";
             var registrationLine = $"        builder.Services.AddScoped<{serviceTypeName}>();";
-            var lines = File.ReadAllLines(servicesDiPath).ToList();
+            var lines = FileWriter.ReadAllLines(servicesDiPath).ToList();
 
             if (lines.Any(l => l.Contains($"AddScoped<{serviceTypeName}>", StringComparison.Ordinal)
                 || l.Contains($"AddTransient<{serviceTypeName}>", StringComparison.Ordinal)
@@ -433,10 +371,7 @@ namespace Mma.Cli.Shared.Builders
             }
 
             lines.Insert(idx + 1, registrationLine);
-            using StreamWriter sw = new(servicesDiPath);
-            sw.Write(string.Join('\n', lines));
-            sw.Flush();
-            sw.Close();
+            FileWriter.WriteAllText(servicesDiPath, string.Join('\n', lines));
         }
 
         public EntityBuilder GenerateController() => GenerateController(CodeGenOptions.EffectiveGenerateApiController);
@@ -449,24 +384,20 @@ namespace Mma.Cli.Shared.Builders
             var entityNameVar = $"{ComponentName[0].ToString().ToLower()}{ComponentName.AsSpan(1).ToString()}";
 
             var path = Path.Combine(ProjectsPath, $"{SolutionName}.AppApi", "Controllers", "v1", $"{entitySetName}Controller.cs");
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
             var template = Mapper is Mappers.Mapster
                 ? MappsterController.Render(CodeGenOptions)
                 : Controller.Render(CodeGenOptions);
 
-            using StreamWriter writer = new(path);
-            writer.Write(
-               template
+            FileWriter.WriteAllText(
+                path,
+                template
                     .Replace("$SolutionName", SolutionName)
                     .Replace("$EntityName", ComponentName)
                     .Replace("$EntityVarName", entityNameVar)
                     .Replace("$EntitySetName", entitySetName)
                     .Replace("$EntityResourceName", entitySetName.ToLowerInvariant())
-                    .Replace("$PK", PkType)
-            );
-            writer.Flush();
-            writer.Close();
+                    .Replace("$PK", PkType));
 
             return this;
         }

@@ -8,6 +8,7 @@
         public const string GenerateShortHand = "g";
         public const string UI = "ui";
         public const string Import = "import";
+        public const string Schema = "schema";
 
         public const string Help = "--help";
         public const string HelpShortHand = "-h";

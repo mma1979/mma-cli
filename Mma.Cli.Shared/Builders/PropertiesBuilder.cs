@@ -1,6 +1,7 @@
-﻿using Mma.Cli.Shared.Consts;
+using Mma.Cli.Shared.Consts;
 using Mma.Cli.Shared.Exceptions;
 using Mma.Cli.Shared.Helpers;
+using Mma.Cli.Shared.IO;
 
 namespace Mma.Cli.Shared.Builders
 {
@@ -16,6 +17,13 @@ namespace Mma.Cli.Shared.Builders
         public string DataType { get; set; } = string.Empty;
         public bool Nullable { get; set; }
         public bool RemoveFlag { get; set; }
+        public ICodeGenFileWriter FileWriter { get; private set; } = new DiskCodeGenFileWriter();
+
+        public PropertiesBuilder WithFileWriter(ICodeGenFileWriter writer)
+        {
+            FileWriter = writer ?? new DiskCodeGenFileWriter();
+            return this;
+        }
 
         public PropertiesBuilder()
         {
@@ -89,16 +97,12 @@ namespace Mma.Cli.Shared.Builders
             {
                 var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ModifyModel");
 
-                var lines = File.ReadAllLines(modelFilePath).ToList();
+                var lines = FileWriter.ReadAllLines(modelFilePath).ToList();
                 var index = Math.Max(0, lines.Count - 2);
 
                 lines.Insert(index, property);
 
-                using StreamWriter writer = new(modelFilePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(modelFilePath, string.Join('\n', lines));
             }
 
             void UpdateReadModel()
@@ -106,23 +110,19 @@ namespace Mma.Cli.Shared.Builders
 
                 var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ReadModel");
 
-                var lines = File.ReadAllLines(modelFilePath).ToList();
+                var lines = FileWriter.ReadAllLines(modelFilePath).ToList();
                 var index = Math.Max(0, lines.Count - 2);
 
                 lines.Insert(index, property);
 
-                using StreamWriter writer = new(modelFilePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(modelFilePath, string.Join('\n', lines));
             }
 
             void RemoveFromModifiyModel()
             {
                 var modelFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ModifyModel");
 
-                var lines = File.ReadAllLines(modelFilePath).ToList();
+                var lines = FileWriter.ReadAllLines(modelFilePath).ToList();
                 var legacyProperty = BuildProperty(false, includeDefaultInitializer: false);
                 var line = lines.FirstOrDefault(l => l.Contains(property))
                     ?? lines.FirstOrDefault(l => l.Contains(legacyProperty));
@@ -134,11 +134,7 @@ namespace Mma.Cli.Shared.Builders
 
                 lines.RemoveAt(index);
 
-                using StreamWriter writer = new(modelFilePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(modelFilePath, string.Join('\n', lines));
             }
 
             void RemoveFromReadModel()
@@ -146,7 +142,7 @@ namespace Mma.Cli.Shared.Builders
 
                 var readDtoFilePath = BuildHelper.ResolveModelFilePath(ProjectsPath, SolutionName, EntityName, "ReadModel");
 
-                var lines = File.ReadAllLines(readDtoFilePath).ToList();
+                var lines = FileWriter.ReadAllLines(readDtoFilePath).ToList();
                 var legacyProperty = BuildProperty(false, includeDefaultInitializer: false);
                 var line = lines.FirstOrDefault(l => l.Contains(property))
                     ?? lines.FirstOrDefault(l => l.Contains(legacyProperty));
@@ -158,11 +154,7 @@ namespace Mma.Cli.Shared.Builders
 
                 lines.RemoveAt(index);
 
-                using StreamWriter writer = new(readDtoFilePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(readDtoFilePath, string.Join('\n', lines));
             }
 
             if (RemoveFlag)
@@ -193,52 +185,40 @@ namespace Mma.Cli.Shared.Builders
 
             void UpdateProps()
             {
-                var lines = File.ReadAllLines(filePath).ToList();
+                var lines = FileWriter.ReadAllLines(filePath).ToList();
                 var line = lines.First(l => l.Contains("_Validator;", StringComparison.Ordinal));
                 var index = lines.IndexOf(line) - 1;
 
                 lines.Insert(index, property);
 
-                using StreamWriter writer = new(filePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
             }
             void UpdatePublicConstractor()
             {
-                var lines = File.ReadAllLines(filePath).ToList();
+                var lines = FileWriter.ReadAllLines(filePath).ToList();
                 var signaturePrefix = $"public {EntityName}(";
                 var line = lines.First(l => l.Contains(signaturePrefix));
                 var index = lines.IndexOf(line) + 10;
 
                 lines.Insert(index, BuildAssignation(lines, signaturePrefix));
 
-                using StreamWriter writer = new(filePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
             }
             void UpdateFunction()
             {
-                var lines = File.ReadAllLines(filePath).ToList();
+                var lines = FileWriter.ReadAllLines(filePath).ToList();
                 var signaturePrefix = $"public {EntityName} Update(";
                 var line = lines.First(l => l.Contains(signaturePrefix));
                 var index = lines.IndexOf(line) + 10;
 
                 lines.Insert(index, BuildAssignation(lines, signaturePrefix));
 
-                using StreamWriter writer = new(filePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
             }
 
             void RemoveProps()
             {
-                var lines = File.ReadAllLines(filePath).ToList();
+                var lines = FileWriter.ReadAllLines(filePath).ToList();
                 var legacyProperty = BuildProperty(true, includeDefaultInitializer: false);
                 var line = lines.FirstOrDefault(l => l.Contains(property))
                     ?? lines.FirstOrDefault(l => l.Contains(legacyProperty));
@@ -250,15 +230,11 @@ namespace Mma.Cli.Shared.Builders
 
                 lines.RemoveAt(index);
 
-                using StreamWriter writer = new(filePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
             }
             void RemovePublicConstractor()
             {
-                var lines = File.ReadAllLines(filePath).ToList();
+                var lines = FileWriter.ReadAllLines(filePath).ToList();
                 var assignation = BuildAssignation(lines, $"public {EntityName}(");
                 var line = lines.FirstOrDefault(l => l.Contains(assignation))
                     ?? lines.FirstOrDefault(l => l.Contains($"{PropertyName} = dto.{PropertyName};"));
@@ -270,15 +246,11 @@ namespace Mma.Cli.Shared.Builders
                 var index = lines.IndexOf(line);
                 lines.RemoveAt(index);
 
-                using StreamWriter writer = new(filePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
             }
             void RemoveFunction()
             {
-                var lines = File.ReadAllLines(filePath).ToList();
+                var lines = FileWriter.ReadAllLines(filePath).ToList();
                 var assignation = BuildAssignation(lines, $"public {EntityName} Update(");
                 var line = lines.FirstOrDefault(l => l.Contains(assignation))
                     ?? lines.FirstOrDefault(l => l.Contains($"{PropertyName} = dto.{PropertyName};"));
@@ -290,11 +262,7 @@ namespace Mma.Cli.Shared.Builders
                 var index = lines.IndexOf(line);
                 lines.RemoveAt(index);
 
-                using StreamWriter writer = new(filePath);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(filePath, string.Join('\n', lines));
             }
 
             if (RemoveFlag)
@@ -334,16 +302,12 @@ namespace Mma.Cli.Shared.Builders
                     return;
                 }
 
-                var lines = File.ReadAllLines(path).ToList();
+                var lines = FileWriter.ReadAllLines(path).ToList();
                 var index = BuildHelper.FindEntityConfigInsertionIndex(lines);
 
                 lines.Insert(index, config);
 
-                using StreamWriter writer = new(path);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(path, string.Join('\n', lines));
             }
 
             void RemoveConfig()
@@ -362,7 +326,7 @@ namespace Mma.Cli.Shared.Builders
                     return;
                 }
 
-                var lines = File.ReadAllLines(path).ToList();
+                var lines = FileWriter.ReadAllLines(path).ToList();
                 var index = lines.FindIndex(l => l.Contains(config, StringComparison.Ordinal));
                 if (index < 0 && DataType == PkTypes.GUID)
                 {
@@ -377,11 +341,7 @@ namespace Mma.Cli.Shared.Builders
 
                 lines.RemoveAt(index);
 
-                using StreamWriter writer = new(path);
-                writer.Write(string.Join('\n', lines));
-
-                writer.Flush();
-                writer.Close();
+                FileWriter.WriteAllText(path, string.Join('\n', lines));
             }
 
             if (RemoveFlag)

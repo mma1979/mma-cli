@@ -4,7 +4,7 @@ namespace Mma.Cli.Shared.Solutions;
 
 public static class SolutionTemplateCatalog
 {
-    public const string DefaultTemplateVersion = "10.2.2";
+    public const string DefaultTemplateVersion = "10.3.0";
     public const string TemplateSourceEnvVar = "MMA_TEMPLATE_SOURCE";
     public const string TemplateVersionEnvVar = "MMA_TEMPLATE_VERSION";
 

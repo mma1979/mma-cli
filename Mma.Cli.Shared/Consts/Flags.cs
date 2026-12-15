@@ -9,5 +9,7 @@
         public const string RemoveFlag = "--remove";
         public const string TemplateSourceFlag = "--template-source";
         public const string TemplateVersionFlag = "--template-version";
+        public const string JsonFlag = "--json";
+        public const string DryRunFlag = "--dry-run";
     }
 }
