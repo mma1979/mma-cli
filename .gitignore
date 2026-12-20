@@ -372,3 +372,4 @@ Mma.Cli.Web/dist/
 Mma.Cli.AppV4/UI/
 
 outputs/
+**/.codesight/
